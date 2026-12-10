@@ -29,6 +29,10 @@ public class DataSeeder implements CommandLineRunner {
             jdbcTemplate.execute("UPDATE users SET role = 'DEVELOPER' WHERE role NOT IN ('DEVELOPER', 'PROVIDER', 'ADMIN')");
             jdbcTemplate.execute("ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('DEVELOPER', 'PROVIDER', 'ADMIN'))");
 
+            // Update api_keys status constraint to support SUSPENDED
+            jdbcTemplate.execute("ALTER TABLE api_keys DROP CONSTRAINT IF EXISTS api_keys_status_check");
+            jdbcTemplate.execute("ALTER TABLE api_keys ADD CONSTRAINT api_keys_status_check CHECK (status IN ('ACTIVE', 'REVOKED', 'EXPIRED', 'SUSPENDED'))");
+
             // Ensure profile columns exist
             jdbcTemplate.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS primary_stack VARCHAR(255)");
             jdbcTemplate.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS github_url VARCHAR(255)");

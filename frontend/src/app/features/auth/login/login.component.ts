@@ -84,77 +84,73 @@ import { ApiErrorResponse } from '../../../core/models/api-error.model';
       display: flex;
       align-items: center;
       justify-content: center;
-      background: #f8fafc;
+      background: #fafafa;
       padding: 24px;
     }
 
     .kf-auth-card {
       width: 100%;
-      max-width: 420px;
-      padding: 36px 32px;
+      max-width: 390px;
+      padding: 32px 28px;
       background: #ffffff !important;
-      border: 1px solid #e2e8f0 !important;
-      border-radius: 16px !important;
-      box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08), 0 8px 10px -6px rgba(15, 23, 42, 0.04) !important;
-      color: #0f172a !important;
+      border: 1px solid #e4e4e7 !important;
+      border-radius: 8px !important;
+      box-shadow: none !important;
+      color: #18181b !important;
     }
 
     .kf-auth-card__brand {
-      font-weight: 800;
-      font-size: 22px;
-      color: #4f46e5;
-      margin-bottom: 20px;
+      font-weight: 700;
+      font-size: 16px;
+      color: #18181b;
+      margin-bottom: 18px;
       letter-spacing: -0.02em;
     }
 
     h1 {
-      font-size: 24px;
-      font-weight: 700;
-      color: #0f172a;
-      margin: 0 0 6px 0;
+      font-size: 20px;
+      font-weight: 600;
+      color: #18181b;
+      margin: 0 0 4px 0;
       letter-spacing: -0.02em;
     }
 
     .kf-auth-card__subtitle {
-      color: #64748b;
-      margin: 0 0 24px 0;
-      font-size: 14px;
+      color: #71717a;
+      margin: 0 0 20px 0;
+      font-size: 13.5px;
     }
 
     .kf-auth-card__submit {
-      margin-top: 12px;
-      height: 46px;
-      background: #4f46e5 !important;
+      margin-top: 10px;
+      height: 40px;
+      background: #18181b !important;
       color: #ffffff !important;
-      font-weight: 700;
-      font-size: 14.5px;
-      border-radius: 8px;
+      font-weight: 500;
+      font-size: 14px;
+      border-radius: 6px;
     }
 
     .kf-auth-card__error {
       background: #fef2f2;
       border: 1px solid #fecaca;
-      color: #dc2626;
-      padding: 10px 14px;
-      border-radius: 8px;
+      color: #991b1b;
+      padding: 9px 12px;
+      border-radius: 6px;
       font-size: 13px;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
     }
 
     .kf-auth-card__footer {
       text-align: center;
-      margin-top: 24px;
-      font-size: 13.5px;
-      color: #64748b;
+      margin-top: 20px;
+      font-size: 13px;
+      color: #71717a;
     }
 
     .kf-auth-card__footer a {
-      color: #4f46e5;
+      color: #18181b;
       font-weight: 600;
-      text-decoration: none;
-    }
-
-    .kf-auth-card__footer a:hover {
       text-decoration: underline;
     }
   `],

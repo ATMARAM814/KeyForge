@@ -1,6 +1,7 @@
 package com.credx.keyforge.controller;
 
 import com.credx.keyforge.dto.auditlog.AuditLogResponse;
+import com.credx.keyforge.security.AuthenticatedUser;
 import com.credx.keyforge.security.CurrentUserProvider;
 import com.credx.keyforge.service.AuditLogService;
 import lombok.RequiredArgsConstructor;
@@ -24,18 +25,18 @@ public class AuditLogController {
     public ResponseEntity<Page<AuditLogResponse>> getMyAuditLogs(
             @RequestParam(required = false) String organizationId,
             @PageableDefault(size = 20) Pageable pageable) {
-        String userId = currentUserProvider.getUserId();
+        AuthenticatedUser current = currentUserProvider.get();
         if (organizationId != null && !organizationId.isBlank()) {
-            return ResponseEntity.ok(auditLogService.getAuditLogs(userId, organizationId, pageable));
+            return ResponseEntity.ok(auditLogService.getAuditLogs(current, organizationId, pageable));
         }
-        return ResponseEntity.ok(auditLogService.getMyAuditLogs(userId, pageable));
+        return ResponseEntity.ok(auditLogService.getMyAuditLogs(current, pageable));
     }
 
     @GetMapping("/api/organizations/{organizationId}/audit-logs")
     public ResponseEntity<Page<AuditLogResponse>> getAuditLogs(
             @PathVariable String organizationId,
             @PageableDefault(size = 20) Pageable pageable) {
-        String userId = currentUserProvider.getUserId();
-        return ResponseEntity.ok(auditLogService.getAuditLogs(userId, organizationId, pageable));
+        AuthenticatedUser current = currentUserProvider.get();
+        return ResponseEntity.ok(auditLogService.getAuditLogs(current, organizationId, pageable));
     }
 }

@@ -1,6 +1,7 @@
 package com.credx.keyforge.service;
 
 import com.credx.keyforge.dto.marketplace.DeclaredEndpointPermission;
+import com.credx.keyforge.dto.marketplace.ServiceListingResponse;
 import com.credx.keyforge.entity.ApiKey;
 import com.credx.keyforge.entity.ApiKeyStatus;
 import com.credx.keyforge.repository.ApiKeyRepository;
@@ -142,19 +143,22 @@ public class GatewayEnforcementService {
         }
 
         // 3. Two-Tier Endpoints & Capabilities Enforcement
-        // Tier 1: Check if the Model Provider actually declared and offers this endpoint route & method
-        if (apiKey.getServiceListing() != null && apiKey.getServiceListing().getDeclaredEndpoints() != null && !apiKey.getServiceListing().getDeclaredEndpoints().isBlank() && targetPath != null) {
-            boolean offeredByProvider = isEndpointPermitted(targetPath, httpMethod, apiKey.getServiceListing().getDeclaredEndpoints());
-            if (!offeredByProvider) {
-                boolean routePathOffered = isRoutePathDeclared(targetPath, apiKey.getServiceListing().getDeclaredEndpoints());
-                if (!routePathOffered) {
-                    return EnforcementResult.denied(404, "ENDPOINT_NOT_OFFERED",
-                            "The target endpoint route [" + targetPath + "] is not offered by the model provider",
-                            70, List.of("Endpoint route not offered by provider: " + targetPath));
+        // Tier 1: Check if the Model Provider actually offers this endpoint route & method
+        if (apiKey.getServiceListing() != null && targetPath != null) {
+            List<DeclaredEndpointPermission> providerEndpoints = ServiceListingResponse.resolveEffectiveEndpoints(apiKey.getServiceListing());
+            if (!providerEndpoints.isEmpty()) {
+                boolean offeredByProvider = isEndpointPermittedInList(targetPath, httpMethod, providerEndpoints);
+                if (!offeredByProvider) {
+                    boolean routePathOffered = isRoutePathDeclaredInList(targetPath, providerEndpoints);
+                    if (!routePathOffered) {
+                        return EnforcementResult.denied(404, "ENDPOINT_NOT_OFFERED",
+                                "The target endpoint route [" + targetPath + "] is not offered by the model provider",
+                                70, List.of("Endpoint route not offered by provider: " + targetPath));
+                    }
+                    return EnforcementResult.denied(405, "METHOD_NOT_OFFERED",
+                            "The target endpoint [" + (httpMethod != null ? httpMethod : "ANY") + " " + targetPath + "] is not offered by the model provider",
+                            70, List.of("Method not offered by provider: " + httpMethod + " " + targetPath));
                 }
-                return EnforcementResult.denied(405, "METHOD_NOT_OFFERED",
-                        "The target endpoint [" + (httpMethod != null ? httpMethod : "ANY") + " " + targetPath + "] is not offered by the model provider",
-                        70, List.of("Method not offered by provider: " + httpMethod + " " + targetPath));
             }
         }
 
@@ -360,20 +364,33 @@ public class GatewayEnforcementService {
             if (permissions.isEmpty()) {
                 return true;
             }
-            for (DeclaredEndpointPermission perm : permissions) {
-                if (matchesPath(targetPath, perm.endpoint())) {
-                    if (perm.methods() == null || perm.methods().isEmpty()) {
-                        return true;
-                    }
-                    if (method == null || perm.methods().stream().anyMatch(m -> m.equalsIgnoreCase(method) || m.equalsIgnoreCase("*") || m.equalsIgnoreCase("ALL"))) {
-                        return true;
-                    }
-                }
-            }
-            return false;
+            return isEndpointPermittedInList(targetPath, method, permissions);
         } catch (Exception e) {
             return true;
         }
+    }
+
+    private boolean isEndpointPermittedInList(String targetPath, String method, List<DeclaredEndpointPermission> permissions) {
+        for (DeclaredEndpointPermission perm : permissions) {
+            if (matchesPath(targetPath, perm.endpoint())) {
+                if (perm.methods() == null || perm.methods().isEmpty()) {
+                    return true;
+                }
+                if (method == null || perm.methods().stream().anyMatch(m -> m.equalsIgnoreCase(method) || m.equalsIgnoreCase("*") || m.equalsIgnoreCase("ALL"))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean isRoutePathDeclaredInList(String targetPath, List<DeclaredEndpointPermission> permissions) {
+        for (DeclaredEndpointPermission perm : permissions) {
+            if (matchesPath(targetPath, perm.endpoint())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean isRoutePathDeclared(String targetPath, String declaredEndpointsJson) {

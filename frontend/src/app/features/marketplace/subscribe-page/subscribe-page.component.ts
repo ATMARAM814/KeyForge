@@ -597,15 +597,14 @@ interface EndpointModelOption {
   `,
   styles: [`
     .kf-sub-page {
-      background: #f8fafc;
-      min-height: calc(100vh - 60px);
-      padding: 24px 32px 64px 32px;
-      color: #0f172a;
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      background: #fafafa;
+      min-height: calc(100vh - 56px);
+      padding: 24px 32px 56px 32px;
+      color: #18181b;
     }
 
     .kf-sub-container {
-      max-width: 1160px;
+      max-width: 1120px;
       margin: 0 auto;
     }
 
@@ -618,8 +617,8 @@ interface EndpointModelOption {
     }
 
     .kf-back-link {
-      color: #4f46e5 !important;
-      font-weight: 600 !important;
+      color: #52525b !important;
+      font-weight: 500 !important;
       font-size: 13px !important;
       padding: 0 8px !important;
       display: inline-flex;
@@ -682,25 +681,24 @@ interface EndpointModelOption {
     /* Left Sidebar: Service Overview Card */
     .kf-service-card {
       background: #ffffff;
-      border: 1px solid #e2e8f0;
-      border-radius: 12px;
-      padding: 20px;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+      border: 1px solid #e4e4e7;
+      border-radius: 8px;
+      padding: 18px;
     }
 
     .kf-service-head {
       display: flex;
       gap: 12px;
       align-items: center;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
     }
 
     .kf-service-icon {
-      width: 42px;
-      height: 42px;
-      border-radius: 10px;
-      background: #eef2ff;
-      color: #4f46e5;
+      width: 38px;
+      height: 38px;
+      border-radius: 6px;
+      background: #f4f4f5;
+      color: #18181b;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -708,12 +706,12 @@ interface EndpointModelOption {
 
     .kf-cat-tag {
       font-size: 10.5px;
-      font-weight: 700;
+      font-weight: 600;
       text-transform: uppercase;
-      letter-spacing: 0.5px;
-      color: #4f46e5;
-      background: #eef2ff;
-      padding: 2px 8px;
+      letter-spacing: 0.04em;
+      color: #52525b;
+      background: #f4f4f5;
+      padding: 2px 6px;
       border-radius: 4px;
     }
 
@@ -823,9 +821,9 @@ interface EndpointModelOption {
       gap: 12px;
       margin-bottom: 16px;
       background: #ffffff;
-      padding: 12px 20px;
-      border: 1px solid #e2e8f0;
-      border-radius: 12px;
+      padding: 12px 18px;
+      border: 1px solid #e4e4e7;
+      border-radius: 8px;
     }
 
     .kf-step {
@@ -834,7 +832,6 @@ interface EndpointModelOption {
       gap: 8px;
       cursor: pointer;
       opacity: 0.5;
-      transition: opacity 0.2s;
     }
 
     .kf-step.active, .kf-step.done {
@@ -842,25 +839,25 @@ interface EndpointModelOption {
     }
 
     .kf-step-num {
-      width: 24px;
-      height: 24px;
+      width: 22px;
+      height: 22px;
       border-radius: 50%;
-      background: #f1f5f9;
-      color: #64748b;
+      background: #f4f4f5;
+      color: #71717a;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 12px;
-      font-weight: 700;
+      font-size: 11.5px;
+      font-weight: 600;
     }
 
     .kf-step.active .kf-step-num {
-      background: #4f46e5;
+      background: #18181b;
       color: #ffffff;
     }
 
     .kf-step.done .kf-step-num {
-      background: #10b981;
+      background: #16a34a;
       color: #ffffff;
     }
 
@@ -872,27 +869,26 @@ interface EndpointModelOption {
 
     .kf-step-text {
       font-size: 13px;
-      font-weight: 600;
-      color: #0f172a;
+      font-weight: 500;
+      color: #18181b;
     }
 
     .kf-step-line {
       flex: 1;
-      height: 2px;
-      background: #e2e8f0;
+      height: 1px;
+      background: #e4e4e7;
     }
 
     .kf-step-line.done {
-      background: #10b981;
+      background: #16a34a;
     }
 
     /* Form Card */
     .kf-card {
       background: #ffffff;
-      border: 1px solid #e2e8f0;
-      border-radius: 12px;
-      padding: 24px 28px;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+      border: 1px solid #e4e4e7;
+      border-radius: 8px;
+      padding: 22px 24px;
     }
 
     .kf-step-title-row {
@@ -951,8 +947,7 @@ interface EndpointModelOption {
     }
 
     .kf-input:focus {
-      border-color: #4f46e5;
-      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
+      border-color: #18181b;
     }
 
     .kf-input-helper {
@@ -984,8 +979,8 @@ interface EndpointModelOption {
     }
 
     .kf-env-btn.active {
-      border-color: #4f46e5;
-      background: #eef2ff;
+      border-color: #18181b;
+      background: #f4f4f5;
     }
 
     .kf-env-dot {
@@ -1041,13 +1036,13 @@ interface EndpointModelOption {
     }
 
     .kf-client-pill.active {
-      border-color: #4f46e5;
-      background: #eef2ff;
-      color: #4f46e5;
+      border-color: #18181b;
+      background: #f4f4f5;
+      color: #18181b;
     }
 
     .kf-client-pill.active mat-icon {
-      color: #4f46e5;
+      color: #18181b;
     }
 
     /* Actions */
@@ -1142,9 +1137,9 @@ interface EndpointModelOption {
     }
 
     .kf-chip.active {
-      background: #eef2ff;
-      border-color: #4f46e5;
-      color: #4f46e5;
+      background: #18181b;
+      border-color: #18181b;
+      color: #ffffff;
     }
 
     /* Higher Limit Box */
@@ -1184,7 +1179,7 @@ interface EndpointModelOption {
     }
 
     .kf-textarea:focus {
-      border-color: #4f46e5;
+      border-color: #18181b;
     }
 
     /* Step 3: Endpoints */
@@ -1256,19 +1251,18 @@ interface EndpointModelOption {
     }
 
     .kf-exp-btn.active {
-      background: #eef2ff;
-      border-color: #4f46e5;
-      color: #4f46e5;
-      font-weight: 600;
+      background: #18181b;
+      border-color: #18181b;
+      color: #ffffff;
+      font-weight: 500;
     }
 
     /* Success Card */
     .kf-success-card {
       background: #ffffff;
-      border: 1px solid #e2e8f0;
-      border-radius: 12px;
-      padding: 28px;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+      border: 1px solid #e4e4e7;
+      border-radius: 8px;
+      padding: 24px;
     }
 
     .kf-success-head {

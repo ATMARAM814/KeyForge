@@ -19,87 +19,71 @@ const POLL_INTERVAL_MS = 15000;
   template: `
     <div class="kf-page">
       <div class="kf-page-header">
-        <h1>Dashboard</h1>
-        <span class="kf-dashboard__live-indicator">
-          <mat-icon class="kf-dashboard__live-dot">fiber_manual_record</mat-icon>
-          Live (Server-Sent Events Stream)
-        </span>
+        <h1>Usage</h1>
+        <span class="kf-dashboard__live-indicator">Live updates</span>
       </div>
 
       @if (loading()) {
-        <kf-loading-spinner label="Loading dashboard stats..."></kf-loading-spinner>
+        <kf-loading-spinner label="Loading usage stats..."></kf-loading-spinner>
       } @else if (stats()) {
         <div class="kf-card-grid">
-          <mat-card class="kf-stat-card">
-            <mat-icon class="kf-stat-card__icon">bolt</mat-icon>
-            <div class="kf-stat-card__value">{{ stats()!.totalApiCallsToday | number }}</div>
-            <div class="kf-stat-card__label">API calls today</div>
-          </mat-card>
-
-          <mat-card class="kf-stat-card">
-            <mat-icon class="kf-stat-card__icon">vpn_key</mat-icon>
-            <div class="kf-stat-card__value">{{ stats()!.activeKeyCount }}</div>
-            <div class="kf-stat-card__label">Active keys</div>
-          </mat-card>
-
-          <mat-card class="kf-stat-card kf-stat-card--clickable" (click)="viewErrorAnalytics()">
+          <div class="kf-stat-card kf-stat-card--clickable" (click)="openDetail('calls')">
             <div class="kf-stat-card__header">
-              <mat-icon class="kf-stat-card__icon kf-stat-card__icon--error">error_outline</mat-icon>
-              <span class="kf-stat-card__badge">Click for Details ➔</span>
+              <div class="kf-stat-card__label">API calls today</div>
+              <span class="kf-stat-card__link">Details &rarr;</span>
+            </div>
+            <div class="kf-stat-card__value">{{ stats()!.totalApiCallsToday | number }}</div>
+          </div>
+
+          <div class="kf-stat-card kf-stat-card--clickable" (click)="openDetail('keys')">
+            <div class="kf-stat-card__header">
+              <div class="kf-stat-card__label">Active keys</div>
+              <span class="kf-stat-card__link">Details &rarr;</span>
+            </div>
+            <div class="kf-stat-card__value">{{ stats()!.activeKeyCount }}</div>
+          </div>
+
+          <div class="kf-stat-card kf-stat-card--clickable" (click)="viewErrorAnalytics()">
+            <div class="kf-stat-card__header">
+              <div class="kf-stat-card__label">Error rate (today)</div>
+              <span class="kf-stat-card__link">Details &rarr;</span>
             </div>
             <div class="kf-stat-card__value">{{ stats()!.errorRatePercent }}%</div>
-            <div class="kf-stat-card__label">Error rate (today)</div>
-          </mat-card>
+          </div>
 
-          <mat-card class="kf-stat-card">
-            <mat-icon class="kf-stat-card__icon">folder</mat-icon>
+          <div class="kf-stat-card kf-stat-card--clickable" (click)="openDetail('projects')">
+            <div class="kf-stat-card__header">
+              <div class="kf-stat-card__label">Projects</div>
+              <span class="kf-stat-card__link">Details &rarr;</span>
+            </div>
             <div class="kf-stat-card__value">{{ stats()!.totalProjects }}</div>
-            <div class="kf-stat-card__label">Projects</div>
-          </mat-card>
+          </div>
         </div>
-
-        <mat-card class="kf-dashboard__hint">
-          <mat-icon>sensors</mat-icon>
-          <span>
-            Connected to live backend SSE stream. Stats update instantly as API key requests are processed.
-          </span>
-        </mat-card>
       }
     </div>
   `,
   styles: [`
     .kf-dashboard__live-indicator {
-      display: flex;
-      align-items: center;
-      gap: 4px;
       font-size: 12px;
-      color: rgba(0, 0, 0, 0.6);
-    }
-
-    .kf-dashboard__live-dot {
-      font-size: 10px;
-      width: 10px;
-      height: 10px;
-      color: #2e7d32;
+      color: #71717a;
     }
 
     .kf-stat-card {
-      padding: 20px;
+      background: #ffffff;
+      border: 1px solid #e4e4e7;
+      border-radius: 8px;
+      padding: 18px 20px;
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 8px;
     }
 
     .kf-stat-card--clickable {
       cursor: pointer;
-      transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
-      border: 1px solid rgba(0, 0, 0, 0.08);
     }
 
     .kf-stat-card--clickable:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 6px 24px rgba(63, 81, 181, 0.18);
-      border-color: #3f51b5;
+      border-color: #a1a1aa;
     }
 
     .kf-stat-card__header {
@@ -108,43 +92,23 @@ const POLL_INTERVAL_MS = 15000;
       align-items: center;
     }
 
-    .kf-stat-card__badge {
-      font-size: 11px;
-      font-weight: 600;
-      color: #3f51b5;
-      background: #eef1fb;
-      padding: 2px 8px;
-      border-radius: 12px;
-    }
-
-    .kf-stat-card__icon {
-      color: #3f51b5;
-      margin-bottom: 8px;
-    }
-
-    .kf-stat-card__icon--error {
-      color: #d32f2f;
+    .kf-stat-card__link {
+      font-size: 12px;
+      color: #52525b;
     }
 
     .kf-stat-card__value {
-      font-size: 28px;
-      font-weight: 700;
+      font-size: 26px;
+      font-weight: 600;
+      color: #18181b;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
     }
 
     .kf-stat-card__label {
-      font-size: 13px;
-      color: rgba(0, 0, 0, 0.6);
-    }
-
-    .kf-dashboard__hint {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      padding: 16px;
-      font-size: 13px;
-      color: #1565c0;
-      background: #e3f2fd;
-      margin-top: 24px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: #71717a;
     }
   `],
 })
@@ -159,6 +123,10 @@ export class DashboardComponent {
 
   viewErrorAnalytics(): void {
     this.router.navigate(['/error-analytics']);
+  }
+
+  openDetail(section: 'calls' | 'keys' | 'projects'): void {
+    this.router.navigate(['/usage-details', section]);
   }
 
   constructor() {

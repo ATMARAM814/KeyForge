@@ -110,8 +110,12 @@ public class UsageAnalyticsService {
         long totalCallsToday = 0;
         long totalErrorsToday = 0;
         long activeKeyCount = 0;
+        int userProjectCount = 0;
 
         for (Project project : projects) {
+            if (!isAutoSubscriptionProject(project)) {
+                userProjectCount++;
+            }
             totalCallsToday += usageLogRepository.countByProjectIdSince(project.getId(), startOfToday);
             List<ApiKey> keys = apiKeyRepository.findAllByProjectId(project.getId());
             activeKeyCount += keys.stream().filter(k -> k.getStatus() == ApiKeyStatus.ACTIVE).count();
@@ -123,7 +127,7 @@ public class UsageAnalyticsService {
 
         double errorRate = totalCallsToday == 0 ? 0.0 : (totalErrorsToday * 100.0) / totalCallsToday;
 
-        return new DashboardStatsResponse(totalCallsToday, activeKeyCount, round2(errorRate), projects.size());
+        return new DashboardStatsResponse(totalCallsToday, activeKeyCount, round2(errorRate), userProjectCount);
     }
 
     @Transactional(readOnly = true)
@@ -160,9 +164,14 @@ public class UsageAnalyticsService {
                             otherErrorsToday++;
                         }
 
-                        String reason = log.getStatusCode() == 429
-                                ? "Rate limit exceeded (" + currentCount + "/" + limit + " req/min)"
-                                : "HTTP Error " + log.getStatusCode();
+                        String reason = switch (log.getStatusCode()) {
+                            case 429 -> "Rate limit exceeded (" + currentCount + "/" + limit + " req/min)";
+                            case 401 -> "Unauthorized / Invalid or revoked API key (401)";
+                            case 403 -> "Forbidden — endpoint or restriction policy denied (403)";
+                            case 404 -> "Endpoint route not offered by service provider (404)";
+                            case 405 -> "HTTP method not permitted on this endpoint (405)";
+                            default -> "HTTP Error " + log.getStatusCode();
+                        };
 
                         Instant time = log.getOccurredAt() != null ? log.getOccurredAt() : Instant.now();
 
@@ -216,6 +225,11 @@ public class UsageAnalyticsService {
                 keySummaries,
                 recentLogs
         );
+    }
+
+    private boolean isAutoSubscriptionProject(Project project) {
+        return project != null && project.getName() != null
+                && project.getName().startsWith("Marketplace Subscriptions");
     }
 
     private double round2(double value) {

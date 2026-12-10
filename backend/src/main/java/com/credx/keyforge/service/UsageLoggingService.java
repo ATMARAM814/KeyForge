@@ -5,6 +5,7 @@ import com.credx.keyforge.entity.ApiKeyUsageLog;
 import com.credx.keyforge.repository.ApiKeyUsageLogRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -22,7 +23,7 @@ public class UsageLoggingService {
     private final ApiKeyRepository apiKeyRepository;
     private final DashboardSseService dashboardSseService;
 
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void recordUsage(ApiKey apiKey, String endpoint, String httpMethod, int statusCode, long responseTimeMs) {
         ApiKeyUsageLog usageLog = ApiKeyUsageLog.builder()
                 .apiKey(apiKey)

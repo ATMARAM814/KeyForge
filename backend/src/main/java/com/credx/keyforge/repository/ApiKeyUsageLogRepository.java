@@ -25,4 +25,7 @@ public interface ApiKeyUsageLogRepository extends JpaRepository<ApiKeyUsageLog, 
 
     @Query("select count(u) from ApiKeyUsageLog u where u.apiKey.project.id = :projectId and u.occurredAt >= :since")
     long countByProjectIdSince(@Param("projectId") String projectId, @Param("since") Instant since);
+
+    @Query("select u from ApiKeyUsageLog u join fetch u.apiKey k where k.project.organization.id = :orgId order by u.occurredAt desc")
+    Page<ApiKeyUsageLog> findAllByOrganizationIdOrderByOccurredAtDesc(@Param("orgId") String orgId, Pageable pageable);
 }

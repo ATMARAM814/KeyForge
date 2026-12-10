@@ -22,17 +22,18 @@ import { OrganizationService } from '../../core/services/organization.service';
   `,
   styles: [`
     .kf-shell {
-      height: calc(100vh - 86px);
+      height: calc(100vh - 56px);
     }
 
     .kf-shell__sidenav {
-      width: 240px;
-      border-right: 1px solid #e2e8f0;
+      width: 248px;
+      border-right: 1px solid #e4e4e7;
       background: #ffffff;
     }
 
     .kf-shell__content {
-      background-color: #f8fafc;
+      background-color: #fafafa;
+      overflow-x: hidden;
     }
   `],
 })

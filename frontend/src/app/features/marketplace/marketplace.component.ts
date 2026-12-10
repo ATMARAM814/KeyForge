@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -40,50 +40,26 @@ import { UserModeService } from '../../core/services/user-mode.service';
       <div class="kf-market-container">
         @if (userModeService.isProvider()) {
           <div class="kf-provider-role-notice">
-            <mat-icon>domain</mat-icon>
-            <div>
-              <strong>Provider Console Available:</strong> You are viewing the public marketplace as <em>{{ sessionState.currentUser()?.fullName }}</em>.
-              To manage your API services, publish new models, or approve rate-limit elevation requests, go to your
-              <a (click)="goToProviderConsole()">Provider Governance Console &rarr;</a>
-            </div>
+            <span>Viewing marketplace as <strong>{{ sessionState.currentUser()?.fullName }}</strong>.</span>
+            <a (click)="goToProviderConsole()">Manage your services &rarr;</a>
           </div>
         }
 
-        <!-- Top Workspace Header (Left Aligned, Enterprise App Style) -->
         <div class="kf-market-header">
-          <div class="kf-market-header__info">
-            <div class="kf-badge-inline">
-              <mat-icon>verified</mat-icon>
-              <span>Verified AI Gateway Registry</span>
-            </div>
-            <h1 class="kf-market-title">API & AI Marketplace</h1>
-            <p class="kf-market-subtitle">
-              Browse, test in sandbox, and subscribe to verified high-performance AI models, computer vision systems, and cloud microservices.
-            </p>
-          </div>
-
-          <div class="kf-header-actions">
-            <div class="kf-health-pill">
-              <span class="kf-status-dot"></span>
-              <span>Gateway: <strong>100% Operational</strong></span>
-            </div>
-            <button mat-stroked-button class="kf-btn-playground-hdr" (click)="navigateToPlayground()">
-              <mat-icon>terminal</mat-icon>
-              <span>API Testing Console</span>
-            </button>
+          <div>
+            <h1 class="kf-market-title">Marketplace</h1>
+            <p class="kf-market-subtitle">Browse available models and services and issue scoped API keys.</p>
           </div>
         </div>
 
-        <!-- Filter & Search Toolbar (Left Aligned Control Panel) -->
-        <div class="kf-toolbar-card">
-          <!-- Search Bar -->
+        <div class="kf-toolbar">
           <div class="kf-toolbar-search">
             <mat-icon class="kf-search-icon">search</mat-icon>
             <input
               type="text"
               [(ngModel)]="searchQuery"
               (ngModelChange)="onSearchChange()"
-              placeholder="Search by model name, provider, or capability (e.g. Anthropic, LLM, Vision, Whisper)..."
+              placeholder="Search models, providers, or categories..."
               class="kf-search-input"
             />
             @if (searchQuery) {
@@ -93,174 +69,135 @@ import { UserModeService } from '../../core/services/user-mode.service';
             }
           </div>
 
-          <!-- Category Filter Pills -->
-          <div class="kf-category-pills">
-            @for (cat of categories; track cat.value) {
-              <button
-                class="kf-cat-btn"
-                [class.kf-cat-btn--active]="selectedCategory === cat.value"
-                (click)="selectCategory(cat.value)"
-              >
-                <mat-icon class="kf-cat-icon">{{ cat.icon }}</mat-icon>
-                <span>{{ cat.label }}</span>
-              </button>
+          <button
+            type="button"
+            class="kf-filters-btn"
+            [class.kf-filters-btn--active]="filtersOpen() || activeFilterCount() > 0"
+            (click)="toggleFiltersPanel()"
+          >
+            <mat-icon>tune</mat-icon>
+            <span>Filters</span>
+            @if (activeFilterCount() > 0) {
+              <span class="kf-filter-count">{{ activeFilterCount() }}</span>
             }
-          </div>
+            <mat-icon class="kf-chevron">{{ filtersOpen() ? 'expand_less' : 'expand_more' }}</mat-icon>
+          </button>
         </div>
 
-        <!-- Results Counter & Reset Action -->
+        @if (filtersOpen()) {
+          <div class="kf-filters-panel">
+            <div class="kf-filter-groups">
+              <div class="kf-filter-group">
+                <div class="kf-filter-group-title">Category</div>
+                <div class="kf-filter-options">
+                  @for (cat of categoryOptions; track cat.value) {
+                    <label class="kf-filter-check">
+                      <input
+                        type="checkbox"
+                        [checked]="selectedCategories().includes(cat.value)"
+                        (change)="toggleCategoryFilter(cat.value)"
+                      />
+                      <span>{{ cat.label }}</span>
+                    </label>
+                  }
+                </div>
+              </div>
+
+              <div class="kf-filter-group">
+                <div class="kf-filter-group-title">Pricing Tier</div>
+                <div class="kf-filter-options">
+                  @for (tier of pricingOptions; track tier) {
+                    <label class="kf-filter-check">
+                      <input
+                        type="checkbox"
+                        [checked]="selectedPricingTiers().includes(tier)"
+                        (change)="togglePricingFilter(tier)"
+                      />
+                      <span>{{ tier }}</span>
+                    </label>
+                  }
+                </div>
+              </div>
+
+              <div class="kf-filter-group">
+                <div class="kf-filter-group-title">Minimum Rate Limit</div>
+                <div class="kf-filter-options">
+                  @for (opt of rateLimitOptions; track opt.value) {
+                    <label class="kf-filter-check">
+                      <input
+                        type="radio"
+                        name="rateLimitFilter"
+                        [checked]="minRateLimit() === opt.value"
+                        (change)="setMinRateLimit(opt.value)"
+                      />
+                      <span>{{ opt.label }}</span>
+                    </label>
+                  }
+                </div>
+              </div>
+            </div>
+
+            <div class="kf-filters-footer">
+              <button type="button" class="kf-reset-link" (click)="clearAllFilters()">Reset all filters</button>
+              <button type="button" class="kf-apply-close-btn" (click)="filtersOpen.set(false)">Done</button>
+            </div>
+          </div>
+        }
+
         <div class="kf-catalog-meta">
-          <span class="kf-catalog-count">
-            Showing <strong>{{ services().length }}</strong> published service{{ services().length === 1 ? '' : 's' }}
-          </span>
-          @if (selectedCategory || searchQuery) {
-            <button mat-button class="kf-reset-btn" (click)="clearSearch()">
-              <mat-icon>clear_all</mat-icon>
-              <span>Reset filters</span>
-            </button>
+          <span>{{ filteredServices().length }} service{{ filteredServices().length === 1 ? '' : 's' }}</span>
+          @if (activeFilterCount() > 0 || searchQuery) {
+            <button type="button" class="kf-reset-link" (click)="clearAllFilters()">Clear all filters</button>
           }
         </div>
 
-        <!-- Catalog Content -->
         @if (loading()) {
           <div class="kf-market-loading">
-            <mat-spinner diameter="40"></mat-spinner>
-            <p>Loading catalog services...</p>
+            <mat-spinner diameter="32"></mat-spinner>
           </div>
-        } @else if (services().length === 0) {
-          <!-- Empty State -->
-          <div class="kf-onboarding-hub">
-            <div class="kf-hub-status-pill">
-              <span class="kf-pulse-dot"></span>
-              <span>CATALOG EMPTY / NO MATCHING RESULTS</span>
+        } @else if (filteredServices().length === 0) {
+          <div class="kf-empty-state">
+            <div>
+              <p class="kf-empty-title">No services found</p>
+              <p class="kf-empty-desc">No published APIs match your current search or filters.</p>
             </div>
-            <h2>No Published AI Models Found</h2>
-            <p class="kf-hub-desc">
-              No API services currently match your search query or filter. Once a registered provider lists an active model,
-              it will immediately appear here for 1-click subscription and sandbox testing.
-            </p>
-
-            <div class="kf-hub-cards">
-              <div class="kf-hub-card">
-                <div class="kf-hub-card__icon kf-hub-card__icon--indigo">
-                  <mat-icon>vpn_key</mat-icon>
-                </div>
-                <h4>1-Click Key Provisioning</h4>
-                <p>Subscribe to any listed model with automated scoping, quotas, and instant API token generation.</p>
-              </div>
-
-              <div class="kf-hub-card">
-                <div class="kf-hub-card__icon kf-hub-card__icon--emerald">
-                  <mat-icon>terminal</mat-icon>
-                </div>
-                <h4>API Testing Console</h4>
-                <p>Inspect payloads, test request headers, and simulate prompt responses before integrating into code.</p>
-              </div>
-
-              <div class="kf-hub-card">
-                <div class="kf-hub-card__icon kf-hub-card__icon--sky">
-                  <mat-icon>speed</mat-icon>
-                </div>
-                <h4>Automated Rate Limiting & SLA</h4>
-                <p>Enterprise quotas, 60s sliding window rate limits, and live telemetry tracking.</p>
-              </div>
-            </div>
-
-            <div class="kf-hub-actions">
-              <button mat-flat-button color="primary" class="kf-btn-primary" (click)="loadServices()">
-                <mat-icon>refresh</mat-icon>
-                <span>Refresh Catalog</span>
-              </button>
-              <button mat-stroked-button class="kf-btn-secondary" (click)="navigateToPlayground()">
-                <mat-icon>terminal</mat-icon>
-                <span>API Testing Console</span>
-              </button>
+            <div class="kf-empty-actions">
+              <button mat-stroked-button (click)="clearAllFilters()">Reset filters</button>
+              <button mat-flat-button color="primary" (click)="loadServices()">Refresh</button>
             </div>
           </div>
         } @else {
-          <!-- Services Grid (Left-Aligned Responsive Cards) -->
           <div class="kf-services-grid">
-            @for (item of services(); track item.id) {
+            @for (item of filteredServices(); track item.id) {
               <div class="kf-service-card">
-                <!-- Card Header -->
-                <div class="kf-card-header">
-                  <div class="kf-category-tag" [attr.data-cat]="item.category">
-                    <mat-icon class="kf-mini-icon">{{ getCategoryIcon(item.category) }}</mat-icon>
-                    <span>{{ formatCategory(item.category) }}</span>
-                  </div>
-                  <span class="kf-pricing-badge">{{ item.pricingTier || 'Verified' }}</span>
+                <div class="kf-card-top">
+                  <span class="kf-cat-label">{{ formatCategory(item.category) }}</span>
+                  <span class="kf-tier-label">{{ item.pricingTier || 'Standard' }}</span>
                 </div>
 
-                <!-- Service Title & Provider -->
                 <h3 class="kf-card-title">{{ item.name }}</h3>
-                <div class="kf-card-provider">
-                  <mat-icon class="kf-provider-icon">verified</mat-icon>
-                  <span>Provider: <strong>{{ item.providerName }}</strong></span>
-                </div>
+                <div class="kf-card-provider">by {{ item.providerName }}</div>
 
-                <!-- Description -->
                 <p class="kf-card-desc">{{ item.description }}</p>
 
-                <!-- Specs Row -->
-                <div class="kf-card-specs">
-                  <div class="kf-spec-item" matTooltip="Default sliding window rate limit">
-                    <mat-icon>speed</mat-icon>
-                    <span>{{ item.rateLimitPerMinute }} req/min</span>
-                  </div>
-                  <div class="kf-spec-item">
-                    <mat-icon>dns</mat-icon>
-                    <span>REST / JSON</span>
-                  </div>
-                  <div class="kf-spec-item">
-                    <mat-icon>check_circle</mat-icon>
-                    <span>99.9% SLA</span>
-                  </div>
+                <div class="kf-card-meta-row">
+                  <code class="kf-endpoint-code" [title]="item.endpointUrl">{{ item.endpointUrl }}</code>
+                  <span class="kf-rate-text">{{ item.rateLimitPerMinute }} rpm</span>
                 </div>
 
-                <!-- Upstream Endpoint Box -->
-                <div class="kf-card-endpoint">
-                  <span class="kf-endpoint-label">Gateway Target:</span>
-                  <code class="kf-endpoint-code">{{ item.endpointUrl }}</code>
-                  <button
-                    mat-icon-button
-                    class="kf-endpoint-copy-btn"
-                    matTooltip="Copy upstream endpoint"
-                    (click)="copyEndpoint(item.endpointUrl)"
-                  >
-                    <mat-icon>content_copy</mat-icon>
-                  </button>
-                </div>
-
-                <!-- Card Actions -->
                 <div class="kf-card-actions">
                   @if (isMyService(item)) {
-                    <button
-                      mat-flat-button
-                      class="kf-action-manage"
-                      (click)="goToProviderConsole()"
-                    >
-                      <mat-icon>settings</mat-icon>
-                      <span>Manage Service</span>
+                    <button mat-flat-button class="kf-action-sub" (click)="goToProviderConsole()">
+                      Manage Service
                     </button>
                   } @else {
-                    <button
-                      mat-flat-button
-                      color="primary"
-                      class="kf-action-sub"
-                      (click)="subscribe(item)"
-                    >
-                      <mat-icon>vpn_key</mat-icon>
-                      <span>Get API Key</span>
+                    <button mat-flat-button class="kf-action-sub" (click)="subscribe(item)">
+                      Get API Key
                     </button>
                   }
 
-                  <button
-                    mat-stroked-button
-                    class="kf-action-test"
-                    (click)="testInPlayground(item)"
-                  >
-                    <mat-icon>terminal</mat-icon>
-                    <span>Test in Console</span>
+                  <button mat-stroked-button class="kf-action-test" (click)="testInPlayground(item)">
+                    Test in Console
                   </button>
                 </div>
               </div>
@@ -272,583 +209,397 @@ import { UserModeService } from '../../core/services/user-mode.service';
   `,
   styles: [`
     .kf-market-page {
-      background: #f8fafc;
-      min-height: calc(100vh - 86px);
-      padding: 32px 36px 64px 36px;
-      color: #0f172a;
+      background: #fafafa;
+      min-height: calc(100vh - 56px);
+      padding: 28px 32px 56px 32px;
+      color: #18181b;
     }
 
     .kf-market-container {
-      max-width: 1400px;
+      max-width: 1200px;
       margin: 0 auto;
-    }
-
-    /* Left-Aligned Header Section */
-    .kf-market-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      margin-bottom: 24px;
-      gap: 20px;
-      flex-wrap: wrap;
-      text-align: left;
-    }
-
-    .kf-market-header__info {
-      max-width: 780px;
-    }
-
-    .kf-badge-inline {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 11.5px;
-      font-weight: 700;
-      color: #4f46e5;
-      background: #eef2ff;
-      border: 1px solid #c7d2fe;
-      padding: 3px 10px;
-      border-radius: 9999px;
-      margin-bottom: 10px;
-      letter-spacing: 0.3px;
-    }
-
-    .kf-badge-inline mat-icon {
-      font-size: 14px;
-      width: 14px;
-      height: 14px;
-      color: #4f46e5;
-    }
-
-    .kf-market-title {
-      font-size: 26px;
-      font-weight: 800;
-      color: #0f172a;
-      letter-spacing: -0.025em;
-      margin: 0 0 6px 0;
-      line-height: 1.25;
-    }
-
-    .kf-market-subtitle {
-      font-size: 14.5px;
-      color: #64748b;
-      margin: 0;
-      line-height: 1.5;
-    }
-
-    .kf-header-actions {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-
-    .kf-health-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      background: #f0fdf4;
-      color: #15803d;
-      border: 1px solid #bbf7d0;
-      font-size: 12px;
-      font-weight: 600;
-      padding: 7px 12px;
-      border-radius: 8px;
-    }
-
-    .kf-status-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: #16a34a;
-      box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.2);
-    }
-
-    .kf-btn-playground-hdr {
-      height: 38px;
-      border-radius: 8px;
-      font-weight: 600;
-      font-size: 13px;
-      border-color: #cbd5e1 !important;
-      color: #334155 !important;
-    }
-
-    .kf-btn-playground-hdr:hover {
-      background: #f1f5f9;
-      color: #0f172a !important;
-    }
-
-    /* Toolbar Card (Search + Category Filter Row) */
-    .kf-toolbar-card {
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
-      border-radius: 14px;
-      padding: 16px 20px;
-      margin-bottom: 18px;
-      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-
-    .kf-toolbar-search {
-      position: relative;
-      width: 100%;
-      max-width: 520px;
-    }
-
-    .kf-search-icon {
-      position: absolute;
-      left: 12px;
-      top: 50%;
-      transform: translateY(-50%);
-      color: #94a3b8;
-      font-size: 19px;
-      width: 19px;
-      height: 19px;
-    }
-
-    .kf-search-input {
-      width: 100%;
-      height: 42px;
-      padding: 0 38px 0 40px;
-      background: #f8fafc;
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
-      font-size: 13.5px;
-      color: #0f172a;
-      outline: none;
-      transition: all 0.15s ease;
-    }
-
-    .kf-search-input:focus {
-      background: #ffffff;
-      border-color: #6366f1;
-      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
-    }
-
-    .kf-search-clear {
-      position: absolute;
-      right: 4px;
-      top: 50%;
-      transform: translateY(-50%);
-      color: #94a3b8;
-    }
-
-    /* Category Filter Pills */
-    .kf-category-pills {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
-    }
-
-    .kf-cat-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 6px 14px;
-      border-radius: 9999px;
-      background: #f1f5f9;
-      color: #475569;
-      border: 1px solid #e2e8f0;
-      font-size: 12.5px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }
-
-    .kf-cat-btn:hover {
-      background: #e2e8f0;
-      color: #0f172a;
-    }
-
-    .kf-cat-btn--active {
-      background: #4f46e5 !important;
-      color: #ffffff !important;
-      border-color: #4f46e5 !important;
-      box-shadow: 0 2px 4px rgba(79, 70, 229, 0.25);
-    }
-
-    .kf-cat-icon {
-      font-size: 15px;
-      width: 15px;
-      height: 15px;
-    }
-
-    /* Results Meta Counter */
-    .kf-catalog-meta {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 18px;
-      padding: 0 4px;
-      font-size: 13px;
-      color: #64748b;
-    }
-
-    .kf-reset-btn {
-      font-size: 12.5px;
-      font-weight: 600;
-      color: #6366f1;
-    }
-
-    .kf-market-loading {
-      text-align: center;
-      padding: 60px 0;
-      color: #64748b;
-    }
-
-    .kf-market-loading mat-spinner {
-      margin: 0 auto 16px auto;
-    }
-
-    /* Services Grid */
-    .kf-services-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
-      gap: 22px;
-    }
-
-    /* Service Card */
-    .kf-service-card {
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
-      border-radius: 14px;
-      padding: 22px;
-      display: flex;
-      flex-direction: column;
-      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.02);
-      transition: all 0.2s ease;
-    }
-
-    .kf-service-card:hover {
-      border-color: #cbd5e1;
-      box-shadow: 0 8px 16px -4px rgba(15, 23, 42, 0.08);
-      transform: translateY(-2px);
-    }
-
-    .kf-card-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 14px;
-    }
-
-    .kf-category-tag {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      font-size: 11.5px;
-      font-weight: 700;
-      padding: 3px 10px;
-      border-radius: 9999px;
-      background: #eef2ff;
-      color: #4f46e5;
-      border: 1px solid #c7d2fe;
-    }
-
-    .kf-mini-icon {
-      font-size: 14px;
-      width: 14px;
-      height: 14px;
-    }
-
-    .kf-pricing-badge {
-      font-size: 11.5px;
-      font-weight: 700;
-      padding: 3px 9px;
-      border-radius: 6px;
-      background: #ecfdf5;
-      color: #059669;
-      border: 1px solid #a7f3d0;
-    }
-
-    .kf-card-title {
-      font-size: 17.5px;
-      font-weight: 700;
-      color: #0f172a;
-      margin: 0 0 6px 0;
-      letter-spacing: -0.01em;
-      line-height: 1.3;
-    }
-
-    .kf-card-provider {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      font-size: 13px;
-      color: #64748b;
-      margin-bottom: 12px;
-    }
-
-    .kf-provider-icon {
-      font-size: 15px;
-      width: 15px;
-      height: 15px;
-      color: #0ea5e9;
-    }
-
-    .kf-card-desc {
-      font-size: 13.5px;
-      color: #475569;
-      line-height: 1.5;
-      margin: 0 0 16px 0;
-      flex-grow: 1;
-    }
-
-    /* Specs Row */
-    .kf-card-specs {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-      padding: 10px 14px;
-      background: #f8fafc;
-      border: 1px solid #f1f5f9;
-      border-radius: 8px;
-      margin-bottom: 14px;
-    }
-
-    .kf-spec-item {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      font-size: 12px;
-      font-weight: 600;
-      color: #475569;
-    }
-
-    .kf-spec-item mat-icon {
-      font-size: 15px;
-      width: 15px;
-      height: 15px;
-      color: #6366f1;
-    }
-
-    /* Endpoint Box */
-    .kf-card-endpoint {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      background: #f1f5f9;
-      border: 1px solid #e2e8f0;
-      border-radius: 8px;
-      padding: 6px 12px;
-      margin-bottom: 18px;
-    }
-
-    .kf-endpoint-label {
-      font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      color: #64748b;
-      letter-spacing: 0.4px;
-    }
-
-    .kf-endpoint-code {
-      flex: 1;
-      font-size: 12px;
-      color: #0f172a;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      font-weight: 600;
-    }
-
-    .kf-endpoint-copy-btn {
-      color: #64748b;
-      width: 28px;
-      height: 28px;
-      line-height: 28px;
-    }
-
-    .kf-endpoint-copy-btn:hover {
-      color: #4f46e5;
-    }
-
-    /* Card Action Buttons */
-    .kf-card-actions {
-      display: flex;
-      gap: 10px;
-    }
-
-    .kf-action-sub {
-      flex: 1;
-      height: 42px;
-      background: #4f46e5 !important;
-      color: #ffffff !important;
-      border-radius: 8px;
-      font-weight: 700;
-      font-size: 13.5px;
-      letter-spacing: -0.01em;
-    }
-
-    .kf-action-test {
-      height: 42px;
-      border-radius: 8px;
-      border-color: #cbd5e1 !important;
-      color: #334155 !important;
-      font-weight: 600;
-      font-size: 13.5px;
-    }
-
-    .kf-action-test:hover {
-      background: #f1f5f9;
-      color: #0f172a !important;
-    }
-
-    /* Onboarding / Empty State Hub */
-    .kf-onboarding-hub {
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
-      border-radius: 16px;
-      padding: 48px 36px;
-      text-align: center;
-      max-width: 860px;
-      margin: 20px auto;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-    }
-
-    .kf-hub-status-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      background: #ecfdf5;
-      color: #059669;
-      border: 1px solid #a7f3d0;
-      padding: 4px 14px;
-      border-radius: 9999px;
-      font-size: 11.5px;
-      font-weight: 700;
-      letter-spacing: 0.5px;
-      margin-bottom: 16px;
-    }
-
-    .kf-pulse-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: #10b981;
-      box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2);
-    }
-
-    .kf-onboarding-hub h2 {
-      font-size: 24px;
-      font-weight: 700;
-      color: #0f172a;
-      margin: 0 0 10px 0;
-    }
-
-    .kf-hub-desc {
-      font-size: 14.5px;
-      color: #64748b;
-      line-height: 1.6;
-      max-width: 680px;
-      margin: 0 auto 32px auto;
-    }
-
-    .kf-hub-cards {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 20px;
-      margin-bottom: 32px;
-      text-align: left;
-    }
-
-    .kf-hub-card {
-      background: #f8fafc;
-      border: 1px solid #e2e8f0;
-      border-radius: 12px;
-      padding: 20px;
-    }
-
-    .kf-hub-card__icon {
-      width: 40px;
-      height: 40px;
-      border-radius: 8px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      margin-bottom: 14px;
-    }
-
-    .kf-hub-card__icon--indigo {
-      background: #eef2ff;
-      color: #4f46e5;
-    }
-
-    .kf-hub-card__icon--emerald {
-      background: #ecfdf5;
-      color: #059669;
-    }
-
-    .kf-hub-card__icon--sky {
-      background: #f0f9ff;
-      color: #0284c7;
-    }
-
-    .kf-hub-card h4 {
-      font-size: 15px;
-      font-weight: 700;
-      color: #0f172a;
-      margin: 0 0 6px 0;
-    }
-
-    .kf-hub-card p {
-      font-size: 13px;
-      color: #64748b;
-      line-height: 1.5;
-      margin: 0;
-    }
-
-    .kf-hub-actions {
-      display: flex;
-      justify-content: center;
-      gap: 12px;
-    }
-
-    .kf-btn-primary {
-      height: 44px;
-      border-radius: 8px;
-      font-weight: 600;
-      padding: 0 20px;
-    }
-
-    .kf-btn-secondary {
-      height: 44px;
-      border-radius: 8px;
-      font-weight: 600;
-      padding: 0 20px;
     }
 
     .kf-provider-role-notice {
       display: flex;
       align-items: center;
-      gap: 12px;
-      background: #eff6ff;
-      border: 1px solid #bfdbfe;
-      border-radius: 10px;
-      padding: 12px 18px;
+      justify-content: space-between;
+      background: #ffffff;
+      border: 1px solid #e4e4e7;
+      border-radius: 6px;
+      padding: 10px 14px;
       margin-bottom: 20px;
-      font-size: 13.5px;
-      color: #1e40af;
-    }
-
-    .kf-provider-role-notice mat-icon {
-      color: #2563eb;
+      font-size: 13px;
+      color: #3f3f46;
     }
 
     .kf-provider-role-notice a {
-      color: #2563eb;
-      font-weight: 700;
+      color: #18181b;
+      font-weight: 600;
       cursor: pointer;
       text-decoration: underline;
     }
 
-    .kf-action-manage {
-      background: #4f46e5 !important;
+    .kf-market-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      margin-bottom: 20px;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .kf-market-title {
+      font-size: 22px;
+      font-weight: 600;
+      color: #18181b;
+      letter-spacing: -0.02em;
+      margin: 0 0 4px 0;
+    }
+
+    .kf-market-subtitle {
+      font-size: 13.5px;
+      color: #71717a;
+      margin: 0;
+    }
+
+    .kf-toolbar {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .kf-toolbar-search {
+      position: relative;
+      flex: 1;
+      min-width: 240px;
+      max-width: 440px;
+    }
+
+    .kf-search-icon {
+      position: absolute;
+      left: 11px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: #a1a1aa;
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+    }
+
+    .kf-search-input {
+      width: 100%;
+      height: 38px;
+      padding: 0 36px 0 36px;
+      background: #ffffff;
+      border: 1px solid #e4e4e7;
+      border-radius: 6px;
+      font-size: 13.5px;
+      color: #18181b;
+      outline: none;
+    }
+
+    .kf-search-input:focus {
+      border-color: #18181b;
+    }
+
+    .kf-search-clear {
+      position: absolute;
+      right: 2px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: #71717a;
+    }
+
+    .kf-filters-btn {
+      height: 38px;
+      padding: 0 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #ffffff;
+      border: 1px solid #e4e4e7;
+      border-radius: 6px;
+      font-size: 13.5px;
+      font-weight: 500;
+      color: #18181b;
+      cursor: pointer;
+    }
+
+    .kf-filters-btn:hover {
+      background: #f4f4f5;
+    }
+
+    .kf-filters-btn--active {
+      border-color: #18181b;
+      background: #fafafa;
+    }
+
+    .kf-filters-btn mat-icon {
+      font-size: 17px;
+      width: 17px;
+      height: 17px;
+      color: #52525b;
+    }
+
+    .kf-filters-btn .kf-chevron {
+      margin-left: 2px;
+      color: #71717a;
+    }
+
+    .kf-filter-count {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: #18181b;
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .kf-filters-panel {
+      background: #ffffff;
+      border: 1px solid #e4e4e7;
+      border-radius: 8px;
+      padding: 16px 18px;
+      margin-bottom: 16px;
+    }
+
+    .kf-filter-groups {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 20px;
+    }
+
+    .kf-filter-group-title {
+      font-size: 11.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #71717a;
+      margin-bottom: 10px;
+    }
+
+    .kf-filter-options {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .kf-filter-check {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: #27272a;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .kf-filter-check input {
+      accent-color: #18181b;
+      cursor: pointer;
+    }
+
+    .kf-filters-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid #f4f4f5;
+    }
+
+    .kf-apply-close-btn {
+      height: 30px;
+      padding: 0 14px;
+      border-radius: 6px;
+      border: 1px solid #18181b;
+      background: #18181b;
+      color: #ffffff;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .kf-catalog-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      font-size: 12.5px;
+      color: #71717a;
+    }
+
+    .kf-reset-link {
+      background: none;
+      border: none;
+      padding: 0;
+      font-size: 12.5px;
+      color: #18181b;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+
+    .kf-market-loading {
+      display: flex;
+      justify-content: center;
+      padding: 48px 0;
+    }
+
+    .kf-empty-state {
+      background: #ffffff;
+      border: 1px solid #e4e4e7;
+      border-radius: 8px;
+      padding: 20px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-top: 8px;
+    }
+
+    .kf-empty-title {
+      font-size: 14.5px;
+      font-weight: 600;
+      color: #18181b;
+      margin: 0 0 3px 0;
+    }
+
+    .kf-empty-desc {
+      font-size: 13px;
+      color: #71717a;
+      margin: 0;
+    }
+
+    .kf-empty-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .kf-services-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      gap: 16px;
+    }
+
+    .kf-service-card {
+      background: #ffffff;
+      border: 1px solid #e4e4e7;
+      border-radius: 8px;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .kf-service-card:hover {
+      border-color: #d4d4d8;
+    }
+
+    .kf-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-size: 11.5px;
+    }
+
+    .kf-cat-label {
+      font-weight: 600;
+      color: #52525b;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .kf-tier-label {
+      color: #71717a;
+      font-weight: 500;
+    }
+
+    .kf-card-title {
+      font-size: 16px;
+      font-weight: 600;
+      color: #18181b;
+      margin: 0 0 3px 0;
+      line-height: 1.3;
+    }
+
+    .kf-card-provider {
+      font-size: 12.5px;
+      color: #71717a;
+      margin-bottom: 10px;
+    }
+
+    .kf-card-desc {
+      font-size: 13px;
+      color: #52525b;
+      line-height: 1.5;
+      margin: 0 0 14px 0;
+      flex-grow: 1;
+    }
+
+    .kf-card-meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      background: #fafafa;
+      border: 1px solid #f4f4f5;
+      border-radius: 6px;
+      margin-bottom: 14px;
+    }
+
+    .kf-endpoint-code {
+      font-size: 12px;
+      color: #27272a;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .kf-rate-text {
+      font-size: 12px;
+      color: #71717a;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .kf-card-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .kf-action-sub {
+      flex: 1;
+      height: 36px;
+      background: #18181b !important;
       color: #ffffff !important;
-      font-weight: 600 !important;
+      border-radius: 6px !important;
+      font-weight: 500 !important;
       font-size: 13px !important;
+    }
+
+    .kf-action-test {
+      height: 36px;
+      border-radius: 6px !important;
+      border-color: #e4e4e7 !important;
+      color: #27272a !important;
+      font-weight: 500 !important;
+      font-size: 13px !important;
+    }
+
+    .kf-action-test:hover {
+      background: #f4f4f5;
     }
   `],
 })
@@ -875,16 +626,61 @@ export class MarketplaceComponent implements OnInit {
   subscribingId = signal<string | null>(null);
 
   searchQuery = '';
-  selectedCategory: ServiceCategory | null = null;
+  searchTerm = signal('');
+  filtersOpen = signal(false);
+  selectedCategories = signal<ServiceCategory[]>([]);
+  selectedPricingTiers = signal<string[]>([]);
+  minRateLimit = signal<number>(0);
 
-  categories: { label: string; value: ServiceCategory | null; icon: string }[] = [
-    { label: 'All Categories', value: null, icon: 'apps' },
-    { label: 'Frontier AI & LLMs', value: 'AI_LLM' as ServiceCategory, icon: 'psychology' },
-    { label: 'Speech & Voice', value: 'SPEECH' as ServiceCategory, icon: 'graphic_eq' },
-    { label: 'Computer Vision', value: 'COMPUTER_VISION' as ServiceCategory, icon: 'visibility' },
-    { label: 'Financial & NLP', value: 'NLP' as ServiceCategory, icon: 'analytics' },
-    { label: 'REST APIs & Webhooks', value: 'REST_API' as ServiceCategory, icon: 'api' },
+  categoryOptions: { label: string; value: ServiceCategory }[] = [
+    { label: 'Frontier AI & LLMs', value: 'AI_LLM' as ServiceCategory },
+    { label: 'Speech & Voice', value: 'SPEECH' as ServiceCategory },
+    { label: 'Computer Vision', value: 'COMPUTER_VISION' as ServiceCategory },
+    { label: 'Financial & NLP', value: 'NLP' as ServiceCategory },
+    { label: 'REST APIs & Webhooks', value: 'REST_API' as ServiceCategory },
+    { label: 'Utilities', value: 'UTILITY' as ServiceCategory },
   ];
+
+  pricingOptions: string[] = ['Free / Community', 'Pro / Usage-Based', 'Enterprise'];
+
+  rateLimitOptions: { label: string; value: number }[] = [
+    { label: 'Any rate limit', value: 0 },
+    { label: '60+ req/min', value: 60 },
+    { label: '120+ req/min', value: 120 },
+    { label: '150+ req/min', value: 150 },
+  ];
+
+  activeFilterCount = computed(() =>
+    this.selectedCategories().length +
+    this.selectedPricingTiers().length +
+    (this.minRateLimit() > 0 ? 1 : 0)
+  );
+
+  filteredServices = computed(() => {
+    const query = this.searchTerm().trim().toLowerCase();
+    const cats = this.selectedCategories();
+    const tiers = this.selectedPricingTiers();
+    const minRate = this.minRateLimit();
+
+    return this.services().filter((item) => {
+      if (cats.length > 0 && !cats.includes(item.category)) {
+        return false;
+      }
+      if (tiers.length > 0 && !tiers.includes(item.pricingTier || 'Free / Community')) {
+        return false;
+      }
+      if (minRate > 0 && (item.rateLimitPerMinute || 0) < minRate) {
+        return false;
+      }
+      if (query) {
+        const hay = `${item.name} ${item.description} ${item.providerName} ${item.category}`.toLowerCase();
+        if (!hay.includes(query)) {
+          return false;
+        }
+      }
+      return true;
+    });
+  });
 
   ngOnInit(): void {
     this.loadServices();
@@ -893,7 +689,7 @@ export class MarketplaceComponent implements OnInit {
   loadServices(): void {
     this.loading.set(true);
     this.marketplaceService
-      .listServices(this.selectedCategory ?? undefined, this.searchQuery)
+      .listServices()
       .subscribe({
         next: (data) => {
           this.services.set(data);
@@ -906,19 +702,43 @@ export class MarketplaceComponent implements OnInit {
       });
   }
 
+  toggleFiltersPanel(): void {
+    this.filtersOpen.update((v) => !v);
+  }
+
+  toggleCategoryFilter(cat: ServiceCategory): void {
+    const current = this.selectedCategories();
+    this.selectedCategories.set(
+      current.includes(cat) ? current.filter((c) => c !== cat) : [...current, cat]
+    );
+  }
+
+  togglePricingFilter(tier: string): void {
+    const current = this.selectedPricingTiers();
+    this.selectedPricingTiers.set(
+      current.includes(tier) ? current.filter((t) => t !== tier) : [...current, tier]
+    );
+  }
+
+  setMinRateLimit(rate: number): void {
+    this.minRateLimit.set(rate);
+  }
+
   onSearchChange(): void {
-    this.loadServices();
+    this.searchTerm.set(this.searchQuery);
   }
 
   clearSearch(): void {
     this.searchQuery = '';
-    this.selectedCategory = null;
-    this.loadServices();
+    this.searchTerm.set('');
   }
 
-  selectCategory(cat: ServiceCategory | null): void {
-    this.selectedCategory = cat;
-    this.loadServices();
+  clearAllFilters(): void {
+    this.searchQuery = '';
+    this.searchTerm.set('');
+    this.selectedCategories.set([]);
+    this.selectedPricingTiers.set([]);
+    this.minRateLimit.set(0);
   }
 
   subscribe(service: ServiceListing): void {
@@ -936,10 +756,6 @@ export class MarketplaceComponent implements OnInit {
 
   formatCategory(category: ServiceCategory): string {
     return category.replace('_', ' ');
-  }
-
-  navigateToPlayground(): void {
-    this.router.navigate(['/playground']);
   }
 
   getCategoryIcon(category: ServiceCategory): string {

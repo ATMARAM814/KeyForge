@@ -9,10 +9,97 @@ html, body {
 
 body {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif !important;
-  background-color: #f8fafc;
-  color: #0f172a;
+  background-color: #fafafa;
+  color: #18181b;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+:root, html {
+  --kf-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --mat-sys-body-large-font: var(--kf-sans);
+  --mat-sys-body-medium-font: var(--kf-sans);
+  --mat-sys-body-small-font: var(--kf-sans);
+  --mat-sys-display-large-font: var(--kf-sans);
+  --mat-sys-display-medium-font: var(--kf-sans);
+  --mat-sys-display-small-font: var(--kf-sans);
+  --mat-sys-headline-large-font: var(--kf-sans);
+  --mat-sys-headline-medium-font: var(--kf-sans);
+  --mat-sys-headline-small-font: var(--kf-sans);
+  --mat-sys-label-large-font: var(--kf-sans);
+  --mat-sys-label-medium-font: var(--kf-sans);
+  --mat-sys-label-small-font: var(--kf-sans);
+  --mat-sys-title-large-font: var(--kf-sans);
+  --mat-sys-title-medium-font: var(--kf-sans);
+  --mat-sys-title-small-font: var(--kf-sans);
+  --mdc-list-list-item-label-text-font: var(--kf-sans);
+  --mdc-list-list-item-supporting-text-font: var(--kf-sans);
+  --mat-table-header-headline-font: var(--kf-sans);
+  --mat-table-row-item-label-text-font: var(--kf-sans);
+  --mat-select-trigger-text-font: var(--kf-sans);
+  --mdc-filled-button-container-color: #18181b;
+  --mdc-filled-button-label-text-color: #ffffff;
+  --mdc-filled-button-container-shape: 6px;
+  --mdc-outlined-button-outline-color: #e4e4e7;
+  --mdc-outlined-button-label-text-color: #18181b;
+  --mdc-outlined-button-container-shape: 6px;
+  --mdc-text-button-container-shape: 6px;
+  --mat-filled-button-container-shape: 6px;
+  --mat-outlined-button-container-shape: 6px;
+  --mat-text-button-container-shape: 6px;
+  --mat-card-elevated-container-color: #ffffff;
+  --mat-card-elevated-container-elevation: none;
+  --mat-table-background-color: #ffffff;
+  --mat-table-row-item-outline-color: #f4f4f5;
+}
+
+.mat-typography,
+.mat-typography h1,
+.mat-typography h2,
+.mat-typography h3,
+.mat-typography h4,
+.mat-typography p,
+.mat-mdc-list-item,
+.mdc-list-item__primary-text,
+.mat-mdc-table,
+.mat-mdc-header-cell,
+.mat-mdc-cell,
+.mat-mdc-select,
+.mat-mdc-select-value,
+.mat-mdc-option,
+.mat-mdc-card,
+.mat-mdc-form-field,
+input,
+select,
+textarea,
+th,
+td,
+label,
+a {
+  font-family: var(--kf-sans) !important;
+}
+
+.mat-mdc-unelevated-button,
+.mat-mdc-outlined-button,
+.mat-mdc-raised-button,
+.mat-mdc-button {
+  border-radius: 6px !important;
+}
+
+.mat-mdc-unelevated-button.mat-primary,
+.mat-mdc-raised-button.mat-primary {
+  background-color: #18181b !important;
+  color: #ffffff !important;
+}
+
+.mat-mdc-outlined-button {
+  border-color: #e4e4e7 !important;
+  color: #18181b !important;
+  background-color: #ffffff !important;
+}
+
+.mat-mdc-outlined-button:hover {
+  background-color: #f4f4f5 !important;
 }
 
 * {
@@ -54,18 +141,22 @@ button .mat-icon,
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  font-size: 18px !important;
-  width: 18px !important;
-  height: 18px !important;
-  line-height: 18px !important;
+  font-size: 17px !important;
+  width: 17px !important;
+  height: 17px !important;
+  line-height: 17px !important;
   vertical-align: middle !important;
   margin: 0 !important;
+}
+
+button.mat-mdc-button-base .mat-icon:not(:only-child) {
+  margin-right: 6px !important;
 }
 
 /* Page Layout Defaults */
 .kf-page {
   padding: 28px 32px;
-  max-width: 1320px;
+  max-width: 1200px;
   margin: 0 auto;
 }
 
@@ -79,36 +170,36 @@ button .mat-icon,
 }
 
 .kf-page-header h1 {
-  font-size: 24px;
-  font-weight: 700;
-  color: #0f172a;
+  font-size: 20px;
+  font-weight: 600;
+  color: #18181b;
   letter-spacing: -0.02em;
   margin: 0;
 }
 
 .kf-card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
   margin-bottom: 24px;
 }
 
 /* Status Chips */
 .kf-status-chip-active {
-  background-color: #ecfdf5 !important;
-  color: #059669 !important;
-  border: 1px solid #a7f3d0 !important;
+  background-color: #f0fdf4 !important;
+  color: #166534 !important;
+  border: 1px solid #bbf7d0 !important;
 }
 
 .kf-status-chip-revoked {
   background-color: #fef2f2 !important;
-  color: #dc2626 !important;
+  color: #991b1b !important;
   border: 1px solid #fecaca !important;
 }
 
 .kf-status-chip-expired {
   background-color: #fffbeb !important;
-  color: #d97706 !important;
+  color: #92400e !important;
   border: 1px solid #fde68a !important;
 }
 
@@ -120,22 +211,22 @@ button .mat-icon,
 .kf-user-menu.mat-mdc-menu-panel,
 .kf-org-menu.mat-mdc-menu-panel {
   background-color: #ffffff !important;
-  border: 1px solid #e2e8f0 !important;
-  border-radius: 12px !important;
-  min-width: 240px !important;
-  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.1), 0 8px 10px -6px rgba(15, 23, 42, 0.05) !important;
+  border: 1px solid #e4e4e7 !important;
+  border-radius: 8px !important;
+  min-width: 220px !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08) !important;
   padding: 4px 0 !important;
 }
 
 .kf-menu-profile {
-  padding: 14px 18px 10px 18px;
+  padding: 12px 16px 8px 16px;
 }
 
 .kf-menu-name {
   font-family: 'Inter', sans-serif !important;
-  font-size: 14px;
-  font-weight: 700;
-  color: #0f172a;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #18181b;
   line-height: 1.3;
   margin-bottom: 2px;
   white-space: nowrap;
@@ -145,9 +236,9 @@ button .mat-icon,
 
 .kf-menu-email {
   font-family: 'Inter', sans-serif !important;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 400;
-  color: #64748b;
+  color: #71717a;
   margin-bottom: 8px;
   white-space: nowrap;
   overflow: hidden;
@@ -161,37 +252,60 @@ button .mat-icon,
 .kf-menu-role-tag {
   display: inline-block;
   font-family: 'Inter', sans-serif !important;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
-  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 2px 6px;
   border-radius: 4px;
-  background: #eef2ff;
-  color: #4f46e5;
-  border: 1px solid #c7d2fe;
+  background: #f4f4f5;
+  color: #3f3f46;
+  border: 1px solid #e4e4e7;
 }
 
 .kf-menu-role-tag--prov {
-  background: #ecfdf5;
-  color: #059669;
-  border-color: #a7f3d0;
+  background: #f4f4f5;
+  color: #18181b;
+  border-color: #d4d4d8;
 }
 
 .kf-user-menu .mat-mdc-menu-item,
 .kf-org-menu .mat-mdc-menu-item {
   font-family: 'Inter', sans-serif !important;
-  color: #334155 !important;
-  font-size: 13.5px !important;
-  min-height: 40px !important;
+  color: #27272a !important;
+  font-size: 13px !important;
+  min-height: 36px !important;
 }
 
 .kf-user-menu .mat-mdc-menu-item:hover,
 .kf-org-menu .mat-mdc-menu-item:hover {
-  background-color: #f1f5f9 !important;
-  color: #0f172a !important;
+  background-color: #f4f4f5 !important;
+  color: #18181b !important;
 }
 
 .kf-menu-signout:hover {
   background-color: #fef2f2 !important;
+}
+
+/* Flatten heavy Material shadows across cards & tables */
+.mat-mdc-card {
+  box-shadow: none !important;
+  border: 1px solid #e4e4e7 !important;
+  border-radius: 8px !important;
+}
+
+.mat-elevation-z1 {
+  box-shadow: none !important;
+}
+
+.mat-mdc-table th.mat-mdc-header-cell {
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  color: #71717a !important;
+  background: #fafafa !important;
+  border-bottom: 1px solid #e4e4e7 !important;
+}
+
+.mat-mdc-table td.mat-mdc-cell {
+  font-size: 13px !important;
+  color: #27272a !important;
+  border-bottom: 1px solid #f4f4f5 !important;
 }

@@ -14,12 +14,20 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequiredArgsConstructor
 public class ApiKeyController {
 
     private final ApiKeyService apiKeyService;
     private final CurrentUserProvider currentUserProvider;
+
+    @GetMapping("/api/organizations/{organizationId}/keys")
+    public ResponseEntity<List<ApiKeyResponse>> listByOrganization(@PathVariable String organizationId) {
+        String userId = currentUserProvider.getUserId();
+        return ResponseEntity.ok(apiKeyService.listOrganizationKeys(userId, organizationId));
+    }
 
     @PostMapping("/api/organizations/{organizationId}/projects/{projectId}/keys")
     public ResponseEntity<ApiKeyCreatedResponse> create(

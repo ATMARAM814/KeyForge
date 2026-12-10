@@ -37,7 +37,7 @@ public record ServiceListingResponse(
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     public static ServiceListingResponse from(ServiceListing entity) {
-        List<DeclaredEndpointPermission> endpoints = parseEndpoints(entity.getDeclaredEndpoints(), entity.getCategory());
+        List<DeclaredEndpointPermission> endpoints = resolveEffectiveEndpoints(entity);
 
         return new ServiceListingResponse(
                 entity.getId(),
@@ -66,43 +66,46 @@ public record ServiceListingResponse(
         );
     }
 
-    private static List<DeclaredEndpointPermission> parseEndpoints(String json, ServiceCategory category) {
+    public static List<DeclaredEndpointPermission> resolveEffectiveEndpoints(ServiceListing entity) {
+        if (entity == null) {
+            return List.of();
+        }
+        return parseEndpoints(entity.getDeclaredEndpoints(), entity.getEndpointUrl(), entity.getCategory());
+    }
+
+    private static List<DeclaredEndpointPermission> parseEndpoints(String json, String endpointUrl, ServiceCategory category) {
         if (json != null && !json.isBlank()) {
             try {
-                return MAPPER.readValue(json, new TypeReference<List<DeclaredEndpointPermission>>() {});
+                List<DeclaredEndpointPermission> parsed = MAPPER.readValue(json, new TypeReference<List<DeclaredEndpointPermission>>() {});
+                if (parsed != null && !parsed.isEmpty()) {
+                    return parsed;
+                }
             } catch (Exception ignored) {}
         }
 
-        // Standard category defaults if provider didn't explicitly set custom endpoints
-        List<DeclaredEndpointPermission> defaults = new ArrayList<>();
-        if (category == null) {
-            defaults.add(new DeclaredEndpointPermission("/v1/invoke", List.of("POST")));
-            return defaults;
+        // Fall back to the route path specified by the service owner's base endpoint URL
+        String ownerRoute = extractRouteFromUrl(endpointUrl);
+        if (ownerRoute != null && !ownerRoute.isBlank()) {
+            List<String> defaultMethods = (category == ServiceCategory.REST_API || category == ServiceCategory.UTILITY)
+                    ? List.of("GET", "POST")
+                    : List.of("POST");
+            return List.of(new DeclaredEndpointPermission(ownerRoute, defaultMethods));
         }
 
-        switch (category) {
-            case AI_LLM -> {
-                defaults.add(new DeclaredEndpointPermission("/v1/chat/completions", List.of("POST")));
-                defaults.add(new DeclaredEndpointPermission("/v1/embeddings", List.of("POST")));
-                defaults.add(new DeclaredEndpointPermission("/v1/models", List.of("GET")));
-            }
-            case SPEECH -> {
-                defaults.add(new DeclaredEndpointPermission("/v1/audio/transcriptions", List.of("POST")));
-                defaults.add(new DeclaredEndpointPermission("/v1/audio/speech", List.of("POST")));
-            }
-            case COMPUTER_VISION -> {
-                defaults.add(new DeclaredEndpointPermission("/v1/vision/detect", List.of("POST")));
-                defaults.add(new DeclaredEndpointPermission("/v1/vision/ocr", List.of("POST")));
-            }
-            case NLP -> {
-                defaults.add(new DeclaredEndpointPermission("/v1/nlp/sentiment", List.of("POST")));
-                defaults.add(new DeclaredEndpointPermission("/v1/nlp/entities", List.of("POST")));
-            }
-            default -> {
-                defaults.add(new DeclaredEndpointPermission("/v1/data", List.of("GET", "POST")));
-                defaults.add(new DeclaredEndpointPermission("/v1/health", List.of("GET")));
-            }
+        return List.of(new DeclaredEndpointPermission("/v1/invoke", List.of("POST")));
+    }
+
+    private static String extractRouteFromUrl(String endpointUrl) {
+        if (endpointUrl == null || endpointUrl.isBlank()) {
+            return null;
         }
-        return defaults;
+        try {
+            java.net.URI uri = java.net.URI.create(endpointUrl.trim());
+            String path = uri.getPath();
+            if (path != null && !path.isBlank() && !path.equals("/")) {
+                return path;
+            }
+        } catch (Exception ignored) {}
+        return null;
     }
 }

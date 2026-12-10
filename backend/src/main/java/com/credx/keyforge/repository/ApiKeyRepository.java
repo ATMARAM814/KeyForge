@@ -46,4 +46,7 @@ public interface ApiKeyRepository extends JpaRepository<ApiKey, String> {
 
     @Query("select k from ApiKey k join fetch k.serviceListing s join fetch k.project p join fetch p.organization o where s.providerUserId = :providerUserId and k.requestedRateLimit is not null order by k.createdAt desc")
     List<ApiKey> findAllRateLimitRequestsForProvider(@Param("providerUserId") String providerUserId);
+
+    @Query("select k from ApiKey k join fetch k.project p left join fetch k.serviceListing s where p.organization.id = :orgId order by k.createdAt desc")
+    List<ApiKey> findAllByOrganizationId(@Param("orgId") String orgId);
 }

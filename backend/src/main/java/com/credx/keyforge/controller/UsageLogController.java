@@ -56,4 +56,27 @@ public class UsageLogController {
 
         return ResponseEntity.ok(page);
     }
+
+    @Transactional(readOnly = true)
+    @GetMapping("/api/organizations/{organizationId}/usage-logs")
+    public ResponseEntity<Page<UsageLogResponse>> listOrganizationUsageLogs(
+            @PathVariable String organizationId,
+            @PageableDefault(size = 50) Pageable pageable) {
+        String userId = currentUserProvider.getUserId();
+        accessService.requireMembership(userId, organizationId);
+
+        Page<UsageLogResponse> page = usageLogRepository
+                .findAllByOrganizationIdOrderByOccurredAtDesc(organizationId, pageable)
+                .map(log -> new UsageLogResponse(
+                        log.getId(),
+                        log.getApiKey().getId(),
+                        log.getApiKey().getKeyPrefix(),
+                        log.getEndpoint(),
+                        log.getHttpMethod(),
+                        log.getStatusCode(),
+                        log.getResponseTimeMs(),
+                        log.getOccurredAt()));
+
+        return ResponseEntity.ok(page);
+    }
 }

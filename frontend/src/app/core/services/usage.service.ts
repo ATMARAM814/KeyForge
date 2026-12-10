@@ -3,13 +3,31 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { DashboardStats, UsageAnalytics, UsageLog } from '../models/usage.model';
-import { PageResponse } from '../models/api-key.model';
+import { ApiKey, PageResponse } from '../models/api-key.model';
 import { SessionStateService } from '../state/session-state.service';
 
 @Injectable({ providedIn: 'root' })
 export class UsageService {
   private readonly http = inject(HttpClient);
   private readonly sessionState = inject(SessionStateService);
+
+  listOrganizationUsageLogs(
+    organizationId: string,
+    page = 0,
+    size = 50
+  ): Observable<PageResponse<UsageLog>> {
+    const params = new HttpParams().set('page', page).set('size', size);
+    return this.http.get<PageResponse<UsageLog>>(
+      `${environment.apiBaseUrl}/organizations/${organizationId}/usage-logs`,
+      { params }
+    );
+  }
+
+  listOrganizationKeys(organizationId: string): Observable<ApiKey[]> {
+    return this.http.get<ApiKey[]>(
+      `${environment.apiBaseUrl}/organizations/${organizationId}/keys`
+    );
+  }
 
   getKeyAnalytics(
     organizationId: string,

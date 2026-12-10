@@ -51,6 +51,13 @@ export const routes: Routes = [
           import('./features/dashboard/dashboard.component').then((m) => m.DashboardComponent),
       },
       {
+        path: 'usage-details/:section',
+        loadComponent: () =>
+          import('./features/usage-details/usage-details.component').then(
+            (m) => m.UsageDetailsComponent
+          ),
+      },
+      {
         path: 'error-analytics',
         loadComponent: () =>
           import('./features/error-analytics/error-analytics.component').then(

@@ -79,9 +79,10 @@ import { ProjectFormDialogComponent } from '../project-form-dialog/project-form-
   `,
   styles: [`
     .kf-project-link {
-      color: #3f51b5;
+      color: #18181b;
       cursor: pointer;
-      font-weight: 500;
+      font-weight: 600;
+      text-decoration: underline;
     }
 
     .kf-project-row {
@@ -89,7 +90,7 @@ import { ProjectFormDialogComponent } from '../project-form-dialog/project-form-
     }
 
     .kf-project-row:hover {
-      background: rgba(0, 0, 0, 0.02);
+      background: #fafafa;
     }
   `],
 })

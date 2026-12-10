@@ -43,52 +43,32 @@ import { DeclaredEndpointPermission, ServiceInvocationResponse, ServiceListing }
         </p>
       </div>
 
-      <div class="kf-playground-grid">
-        <!-- Request Panel -->
+      <div class="kf-ide-shell">
+        <!-- Top Horizontal Request Editor -->
         <mat-card class="kf-panel kf-panel--request">
           <div class="kf-panel-title">
             <mat-icon>tune</mat-icon>
-            <span>Request Configuration</span>
+            <span>Request Editor</span>
+            @if (currentService()) {
+              <div class="kf-service-inline-pill">
+                <span class="kf-pill-badge">{{ currentService()?.category }}</span>
+                <code>{{ currentService()?.endpointUrl }}</code>
+              </div>
+            }
           </div>
 
-          <mat-form-field appearance="outline" class="kf-full-width">
-            <mat-label>Select Target Service / AI Model</mat-label>
-            <mat-select [(ngModel)]="selectedServiceId" (selectionChange)="onServiceChange()">
-              @for (svc of services(); track svc.id) {
-                <mat-option [value]="svc.id">
-                  {{ svc.name }} ({{ svc.category }})
-                </mat-option>
-              }
-            </mat-select>
-          </mat-form-field>
-
-          @if (currentService()) {
-            <div class="kf-service-pill">
-              <span class="kf-pill-badge">{{ currentService()?.category }}</span>
-              <code>{{ currentService()?.endpointUrl }}</code>
-            </div>
-          }
-
-          @if (availableEndpoints.length > 0) {
-            <div class="kf-quick-routes">
-              <span class="kf-quick-routes-label">Available Endpoints:</span>
-              <div class="kf-routes-pills">
-                @for (ep of availableEndpoints; track ep.endpoint) {
-                  <button
-                    type="button"
-                    class="kf-route-pill-btn"
-                    [class.kf-route-pill-btn--active]="selectedEndpoint === ep.endpoint"
-                    (click)="selectRoute(ep)"
-                  >
-                    <span class="kf-route-method-tag">{{ ep.methods[0] || 'POST' }}</span>
-                    <span class="kf-route-path-text">{{ ep.endpoint }}</span>
-                  </button>
+          <div class="kf-ide-top-row">
+            <mat-form-field appearance="outline" class="kf-ide-service-field">
+              <mat-label>Target Service / AI Model</mat-label>
+              <mat-select [(ngModel)]="selectedServiceId" (selectionChange)="onServiceChange()">
+                @for (svc of services(); track svc.id) {
+                  <mat-option [value]="svc.id">
+                    {{ svc.name }} ({{ svc.category }})
+                  </mat-option>
                 }
-              </div>
-            </div>
-          }
+              </mat-select>
+            </mat-form-field>
 
-          <div class="kf-endpoint-selector-row">
             <mat-form-field appearance="outline" class="kf-method-field">
               <mat-label>Method</mat-label>
               <mat-select [(ngModel)]="selectedMethod">
@@ -99,40 +79,30 @@ import { DeclaredEndpointPermission, ServiceInvocationResponse, ServiceListing }
               </mat-select>
             </mat-form-field>
 
-            <mat-form-field appearance="outline" class="kf-path-field">
-              <mat-label>Endpoint Route</mat-label>
-              <input
-                matInput
-                [(ngModel)]="selectedEndpoint"
-                placeholder="/v1/chat/completions"
-              />
+            <mat-form-field appearance="outline" class="kf-ide-endpoint-field">
+              <mat-label>Endpoint Route (Owner Defined)</mat-label>
+              <mat-select [(ngModel)]="selectedEndpoint" (selectionChange)="onEndpointSelect($event.value)">
+                @for (ep of availableEndpoints; track ep.endpoint) {
+                  <mat-option [value]="ep.endpoint">
+                    {{ ep.endpoint }} ({{ ep.methods.join(', ') || 'POST' }})
+                  </mat-option>
+                }
+              </mat-select>
             </mat-form-field>
           </div>
 
-          <mat-form-field appearance="outline" class="kf-full-width">
-            <mat-label>API Key (Header: X-API-Key)</mat-label>
-            <input
-              matInput
-              [(ngModel)]="apiKey"
-              type="password"
-              placeholder="kf_live_..."
-              autocomplete="off"
-            />
-            <mat-hint>Paste your key or subscribe from the marketplace to get one.</mat-hint>
-          </mat-form-field>
+          <div class="kf-ide-key-row">
+            <mat-form-field appearance="outline" class="kf-ide-key-field">
+              <mat-label>API Key (Header: X-API-Key)</mat-label>
+              <input
+                matInput
+                [(ngModel)]="apiKey"
+                type="password"
+                placeholder="kf_live_..."
+                autocomplete="off"
+              />
+            </mat-form-field>
 
-          <mat-form-field appearance="outline" class="kf-full-width kf-payload-field">
-            <mat-label>Request Payload (JSON)</mat-label>
-            <textarea
-              matInput
-              rows="8"
-              [(ngModel)]="payloadText"
-              placeholder="{ 'prompt': '...' }"
-              class="kf-code-font"
-            ></textarea>
-          </mat-form-field>
-
-          <div class="kf-request-actions">
             <button
               mat-flat-button
               color="primary"
@@ -145,103 +115,97 @@ import { DeclaredEndpointPermission, ServiceInvocationResponse, ServiceListing }
                 <span>Calling API...</span>
               } @else {
                 <ng-container>
-                  <mat-icon>send</mat-icon>
+                  <mat-icon>play_arrow</mat-icon>
                   <span>Send Request</span>
                 </ng-container>
               }
             </button>
           </div>
+
+          <mat-form-field appearance="outline" class="kf-full-width kf-payload-field">
+            <mat-label>Request Payload (JSON)</mat-label>
+            <textarea
+              matInput
+              rows="5"
+              [(ngModel)]="payloadText"
+              placeholder="{ 'prompt': '...' }"
+              class="kf-code-font"
+            ></textarea>
+          </mat-form-field>
         </mat-card>
 
-        <!-- Response Panel -->
-        <mat-card class="kf-panel kf-panel--response">
-          <div class="kf-panel-title">
-            <mat-icon>terminal</mat-icon>
-            <span>Live Gateway Response</span>
+        <!-- Bottom Integrated Terminal Output -->
+        <div class="kf-terminal-panel">
+          <div class="kf-terminal-bar">
+            <div class="kf-terminal-tabs">
+              <mat-icon class="kf-terminal-icon">terminal</mat-icon>
+              <span class="kf-terminal-title">CONSOLE OUTPUT</span>
+              @if (response()) {
+                <span class="kf-term-badge" [class.kf-term-badge--ok]="isSuccessStatus(response()?.statusCode)" [class.kf-term-badge--err]="isErrorStatus(response()?.statusCode)">
+                  {{ getStatusLabel(response()?.statusCode) }}
+                </span>
+                <span class="kf-term-meta">{{ response()?.latencyMs }} ms</span>
+                @if (response()?.metrics?.['tokensUsed']) {
+                  <span class="kf-term-meta">{{ response()?.metrics?.['tokensUsed'] }} tokens</span>
+                }
+                @if (response()?.metrics?.['rateLimitLimit']) {
+                  <span class="kf-term-meta">Quota: {{ response()?.metrics?.['rateLimitRemaining'] ?? 0 }} / {{ response()?.metrics?.['rateLimitLimit'] }}</span>
+                }
+                @if (response()?.metrics?.['error']) {
+                  <span class="kf-term-badge kf-term-badge--err">{{ response()?.metrics?.['error'] }}</span>
+                }
+              }
+            </div>
+
+            @if (response()) {
+              <button mat-icon-button class="kf-term-copy-btn" (click)="copyResponse()" aria-label="Copy response">
+                <mat-icon>content_copy</mat-icon>
+              </button>
+            }
           </div>
 
-          @if (response()) {
-            <!-- Metrics Row -->
-            <div class="kf-response-meta">
-              <span class="kf-meta-chip" [class.kf-meta-chip--status]="isSuccessStatus(response()?.statusCode)" [class.kf-meta-chip--error]="isErrorStatus(response()?.statusCode)">
-                <mat-icon>{{ getStatusIcon(response()?.statusCode) }}</mat-icon>
-                <span>{{ getStatusLabel(response()?.statusCode) }}</span>
-              </span>
-              <span class="kf-meta-chip">
-                <mat-icon>timer</mat-icon>
-                <span>{{ response()?.latencyMs }} ms</span>
-              </span>
-              @if (response()?.metrics?.['tokensUsed']) {
-                <span class="kf-meta-chip">
-                  <mat-icon>token</mat-icon>
-                  <span>{{ response()?.metrics?.['tokensUsed'] }} tokens</span>
-                </span>
-              }
-              @if (response()?.metrics?.['rateLimitLimit']) {
-                <span class="kf-meta-chip">
-                  <mat-icon>speed</mat-icon>
-                  <span>Quota: {{ response()?.metrics?.['rateLimitRemaining'] ?? 0 }} / {{ response()?.metrics?.['rateLimitLimit'] }} left</span>
-                </span>
-              }
-              @if (response()?.metrics?.['error']) {
-                <span class="kf-meta-chip kf-meta-chip--error">
-                  <mat-icon>gpp_bad</mat-icon>
-                  <span>{{ response()?.metrics?.['error'] }}</span>
-                </span>
-              }
-            </div>
-
-            <!-- Formatted Response Code Block -->
-            <div class="kf-code-viewer">
-              <div class="kf-code-viewer__header">
-                <span>Response Body</span>
-                <button mat-icon-button (click)="copyResponse()" aria-label="Copy response">
-                  <mat-icon>content_copy</mat-icon>
-                </button>
+          <div class="kf-terminal-body">
+            @if (loading()) {
+              <div class="kf-term-state">
+                <mat-spinner diameter="20"></mat-spinner>
+                <span>Executing {{ selectedMethod }} {{ selectedEndpoint }} ...</span>
               </div>
+            } @else if (response()) {
               <pre class="kf-code-block"><code>{{ formattedResponse() }}</code></pre>
-            </div>
-          } @else if (loading()) {
-            <div class="kf-response-placeholder">
-              <mat-spinner diameter="36"></mat-spinner>
-              <p>Routing through KeyForge AI Gateway & running inference...</p>
-            </div>
-          } @else {
-            <div class="kf-response-placeholder">
-              <mat-icon class="kf-placeholder-icon">terminal</mat-icon>
-              <h3>Ready to test</h3>
-              <p>Configure your service, enter your provisioned API key, and click <strong>Send Request</strong> to see live output.</p>
-            </div>
-          }
-        </mat-card>
+            } @else {
+              <div class="kf-term-idle">
+                <code>$ console ready — select a service, endpoint route, method, and X-API-Key, then click Send Request.</code>
+              </div>
+            }
+          </div>
+        </div>
       </div>
     </div>
   `,
   styles: [`
     .kf-playground-page {
       padding: 24px 32px;
-      max-width: 1300px;
+      max-width: 1200px;
       margin: 0 auto;
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     }
 
     .kf-playground-header {
-      margin-bottom: 24px;
+      margin-bottom: 20px;
     }
 
     .kf-back-link {
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      color: #4f46e5;
+      color: #52525b;
       text-decoration: none;
       font-size: 13px;
-      font-weight: 600;
-      margin-bottom: 12px;
+      font-weight: 500;
+      margin-bottom: 10px;
     }
 
     .kf-back-link:hover {
-      text-decoration: underline;
+      color: #18181b;
     }
 
     .kf-back-link mat-icon {
@@ -251,305 +215,236 @@ import { DeclaredEndpointPermission, ServiceInvocationResponse, ServiceListing }
     }
 
     .kf-playground-title {
-      font-size: 26px;
-      font-weight: 800;
-      color: #0f172a;
-      letter-spacing: -0.5px;
-      margin: 0 0 6px 0;
+      font-size: 22px;
+      font-weight: 600;
+      color: #18181b;
+      letter-spacing: -0.02em;
+      margin: 0 0 4px 0;
     }
 
     .kf-playground-desc {
-      font-size: 14px;
-      color: #64748b;
+      font-size: 13.5px;
+      color: #71717a;
       margin: 0;
     }
 
-    .kf-playground-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 24px;
-      align-items: start;
-    }
-
-    @media (max-width: 900px) {
-      .kf-playground-grid {
-        grid-template-columns: 1fr;
-      }
+    .kf-ide-shell {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
     }
 
     .kf-panel {
-      padding: 24px;
-      border-radius: 12px;
+      padding: 18px 20px;
+      border-radius: 8px;
       background: #ffffff;
-      border: 1px solid #e2e8f0;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+      border: 1px solid #e4e4e7;
     }
 
     .kf-panel-title {
       display: flex;
       align-items: center;
+      flex-wrap: wrap;
       gap: 8px;
-      font-size: 15px;
-      font-weight: 700;
-      color: #0f172a;
-      margin-bottom: 20px;
-      padding-bottom: 12px;
-      border-bottom: 1px solid #f1f5f9;
+      font-size: 14px;
+      font-weight: 600;
+      color: #18181b;
+      margin-bottom: 16px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #f4f4f5;
     }
 
     .kf-panel-title mat-icon {
-      color: #4f46e5;
-      font-size: 20px;
-      width: 20px;
-      height: 20px;
+      color: #52525b;
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+    }
+
+    .kf-service-inline-pill {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #fafafa;
+      border: 1px solid #e4e4e7;
+      padding: 3px 9px;
+      border-radius: 6px;
+      font-weight: 400;
+    }
+
+    .kf-service-inline-pill code {
+      font-size: 12px;
+      color: #52525b;
     }
 
     .kf-full-width {
       width: 100%;
-      margin-bottom: 12px;
     }
 
-    .kf-endpoint-selector-row {
+    .kf-ide-top-row {
       display: flex;
+      flex-wrap: wrap;
       gap: 12px;
+      align-items: flex-start;
+    }
+
+    .kf-ide-service-field {
+      flex: 2;
+      min-width: 240px;
     }
 
     .kf-method-field {
       width: 120px;
+      flex-shrink: 0;
     }
 
-    .kf-path-field {
-      flex: 1;
+    .kf-ide-endpoint-field {
+      flex: 2;
+      min-width: 240px;
     }
 
-    .kf-service-pill {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      background: #f8fafc;
-      border: 1px solid #e2e8f0;
-      padding: 8px 12px;
-      border-radius: 8px;
-      margin-bottom: 12px;
-    }
-
-    .kf-quick-routes {
-      margin-bottom: 16px;
-    }
-
-    .kf-quick-routes-label {
-      display: block;
-      font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      color: #64748b;
-      margin-bottom: 6px;
-    }
-
-    .kf-routes-pills {
+    .kf-ide-key-row {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 12px;
+      align-items: flex-start;
     }
 
-    .kf-route-pill-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      background: #f1f5f9;
-      border: 1px solid #cbd5e1;
-      border-radius: 6px;
-      padding: 4px 10px;
-      font-size: 12px;
-      cursor: pointer;
-      transition: all 0.15s ease;
-      color: #334155;
-    }
-
-    .kf-route-pill-btn:hover {
-      background: #e2e8f0;
-      border-color: #94a3b8;
-    }
-
-    .kf-route-pill-btn--active {
-      background: #eef2ff !important;
-      border-color: #6366f1 !important;
-      color: #4f46e5 !important;
-      font-weight: 600;
-    }
-
-    .kf-route-method-tag {
-      font-size: 10px;
-      font-weight: 800;
-      background: #ffffff;
-      padding: 1px 5px;
-      border-radius: 4px;
-      border: 1px solid #cbd5e1;
-    }
-
-    .kf-route-pill-btn--active .kf-route-method-tag {
-      background: #4f46e5;
-      color: #ffffff;
-      border-color: #4f46e5;
-    }
-
-    .kf-route-path-text {
-      font-family: monospace;
+    .kf-ide-key-field {
+      flex: 1;
+      min-width: 260px;
     }
 
     .kf-pill-badge {
       font-size: 11px;
-      font-weight: 700;
-      color: #4f46e5;
-      background: #eef2ff;
-      padding: 2px 8px;
+      font-weight: 600;
+      color: #3f3f46;
+      background: #f4f4f5;
+      padding: 2px 6px;
       border-radius: 4px;
     }
 
-    .kf-service-pill code {
-      font-size: 12px;
-      color: #475569;
-      font-family: monospace;
-    }
-
     .kf-code-font {
-      font-family: 'Roboto Mono', monospace;
+      font-family: 'JetBrains Mono', monospace;
       font-size: 12.5px;
       line-height: 1.5;
     }
 
-    .kf-request-actions {
-      display: flex;
-      justify-content: flex-end;
-      margin-top: 8px;
-    }
-
     .kf-execute-btn {
-      height: 42px;
+      height: 52px;
       padding: 0 20px;
       font-size: 13.5px;
-      font-weight: 600;
-      display: flex;
-      align-items: center;
-      gap: 8px;
+      font-weight: 500;
+      background: #18181b !important;
+      color: #ffffff !important;
+      border-radius: 6px !important;
+      flex-shrink: 0;
     }
 
-    .kf-response-meta {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 16px;
-    }
-
-    .kf-meta-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      background: #f1f5f9;
-      color: #334155;
-      font-size: 12px;
-      font-weight: 600;
-      padding: 4px 10px;
-      border-radius: 6px;
-    }
-
-    .kf-meta-chip mat-icon {
-      font-size: 16px;
-      width: 16px;
-      height: 16px;
-      color: #64748b;
-    }
-
-    .kf-meta-chip--status {
-      background: #ecfdf5;
-      color: #065f46;
-    }
-
-    .kf-meta-chip--status mat-icon {
-      color: #10b981;
-    }
-
-    .kf-meta-chip--error {
-      background: #fef2f2;
-      color: #991b1b;
-      border: 1px solid #fecaca;
-    }
-
-    .kf-meta-chip--error mat-icon {
-      color: #ef4444;
-    }
-
-    .kf-meta-chip--warning {
-      background: #fffbeb;
-      color: #92400e;
-      border: 1px solid #fde68a;
-    }
-
-    .kf-meta-chip--warning mat-icon {
-      color: #f59e0b;
-    }
-
-    .kf-code-viewer {
-      border: 1px solid #1e293b;
+    /* Integrated IDE Terminal Panel */
+    .kf-terminal-panel {
+      border: 1px solid #27272a;
       border-radius: 8px;
       overflow: hidden;
-      background: #0f172a;
+      background: #09090b;
     }
 
-    .kf-code-viewer__header {
+    .kf-terminal-bar {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 8px 16px;
-      background: #1e293b;
-      color: #94a3b8;
-      font-size: 12px;
-      font-weight: 600;
+      padding: 8px 14px;
+      background: #18181b;
+      border-bottom: 1px solid #27272a;
+      min-height: 40px;
+      gap: 12px;
     }
 
-    .kf-code-viewer__header button {
-      color: #94a3b8;
-      width: 28px;
-      height: 28px;
+    .kf-terminal-tabs {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .kf-terminal-icon {
+      font-size: 16px;
+      width: 16px;
+      height: 16px;
+      color: #a1a1aa;
+    }
+
+    .kf-terminal-title {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      color: #e4e4e7;
+    }
+
+    .kf-term-badge {
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 4px;
+      background: #27272a;
+      color: #e4e4e7;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .kf-term-badge--ok {
+      background: rgba(16, 185, 129, 0.16);
+      color: #34d399;
+    }
+
+    .kf-term-badge--err {
+      background: rgba(239, 68, 68, 0.18);
+      color: #f87171;
+    }
+
+    .kf-term-meta {
+      font-size: 12px;
+      color: #a1a1aa;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .kf-term-copy-btn {
+      color: #a1a1aa !important;
+      width: 30px !important;
+      height: 30px !important;
+    }
+
+    .kf-terminal-body {
+      min-height: 180px;
+      max-height: 340px;
+      overflow-y: auto;
+      background: #09090b;
     }
 
     .kf-code-block {
       margin: 0;
       padding: 16px;
-      color: #38bdf8;
-      font-family: 'Roboto Mono', monospace;
+      color: #e4e4e7;
+      font-family: 'JetBrains Mono', 'Roboto Mono', monospace;
       font-size: 12.5px;
-      line-height: 1.5;
-      max-height: 400px;
-      overflow-y: auto;
+      line-height: 1.55;
     }
 
-    .kf-response-placeholder {
-      padding: 60px 20px;
-      text-align: center;
-      color: #64748b;
+    .kf-term-state {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 24px 18px;
+      color: #a1a1aa;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12.5px;
     }
 
-    .kf-placeholder-icon {
-      font-size: 48px;
-      width: 48px;
-      height: 48px;
-      color: #cbd5e1;
-      margin-bottom: 12px;
-    }
-
-    .kf-response-placeholder h3 {
-      font-size: 16px;
-      font-weight: 700;
-      color: #334155;
-      margin: 0 0 6px 0;
-    }
-
-    .kf-response-placeholder p {
-      font-size: 13px;
-      max-width: 320px;
-      margin: 0 auto;
+    .kf-term-idle {
+      padding: 20px 18px;
+      color: #71717a;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12.5px;
     }
   `],
 })
@@ -591,14 +486,28 @@ export class PlaygroundComponent implements OnInit {
 
   get availableEndpoints(): DeclaredEndpointPermission[] {
     const svc = this.currentService();
-    if (svc && svc.declaredEndpoints && svc.declaredEndpoints.length > 0) {
+    if (!svc) return [];
+    if (svc.declaredEndpoints && svc.declaredEndpoints.length > 0) {
       return svc.declaredEndpoints;
     }
-    return [
-      { endpoint: '/v1/chat/completions', methods: ['POST', 'GET'] },
-      { endpoint: '/v1/embeddings', methods: ['POST', 'GET'] },
-      { endpoint: '/v1/models', methods: ['GET'] },
-    ];
+    if (svc.endpointUrl) {
+      try {
+        const path = new URL(svc.endpointUrl).pathname || '/';
+        return [{ endpoint: path, methods: ['POST', 'GET'] }];
+      } catch {
+        return [{ endpoint: svc.endpointUrl, methods: ['POST', 'GET'] }];
+      }
+    }
+    return [];
+  }
+
+  onEndpointSelect(endpointPath: string): void {
+    const found = this.availableEndpoints.find((ep) => ep.endpoint === endpointPath);
+    if (found) {
+      this.selectRoute(found);
+    } else {
+      this.selectedEndpoint = endpointPath;
+    }
   }
 
   selectRoute(ep: DeclaredEndpointPermission): void {
@@ -614,25 +523,26 @@ export class PlaygroundComponent implements OnInit {
     } else if (ep.endpoint.includes('models')) {
       this.payloadText = '';
       this.selectedMethod = 'GET';
-    } else if (ep.endpoint.includes('chat') || ep.endpoint.includes('completions')) {
+    } else if (ep.endpoint.includes('chat') || ep.endpoint.includes('completions') || ep.endpoint.includes('messages')) {
       this.payloadText = JSON.stringify({
         model: this.currentService()?.name || 'mistral-7b',
         messages: [{ role: 'user', content: 'Hello world' }]
       }, null, 2);
+    } else {
+      this.payloadText = this.currentService()?.samplePayload || '{\n  "prompt": "Hello world"\n}';
     }
   }
 
   onServiceChange(): void {
     const svc = this.services().find((s) => s.id === this.selectedServiceId) ?? null;
     this.currentService.set(svc);
-    if (svc) {
-      if (svc.declaredEndpoints && svc.declaredEndpoints.length > 0) {
-        this.selectRoute(svc.declaredEndpoints[0]);
-      } else if (svc.endpointUrl) {
-        this.selectedEndpoint = svc.endpointUrl;
-        this.selectedMethod = 'POST';
-        this.payloadText = svc.samplePayload || '{\n  "prompt": "Hello world"\n}';
-      }
+    const endpoints = this.availableEndpoints;
+    if (endpoints.length > 0) {
+      this.selectRoute(endpoints[0]);
+    } else if (svc?.endpointUrl) {
+      this.selectedEndpoint = svc.endpointUrl;
+      this.selectedMethod = 'POST';
+      this.payloadText = svc.samplePayload || '{\n  "prompt": "Hello world"\n}';
     }
     this.response.set(null);
   }

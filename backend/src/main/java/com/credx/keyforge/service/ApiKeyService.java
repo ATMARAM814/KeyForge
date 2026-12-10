@@ -85,6 +85,14 @@ public class ApiKeyService {
                 .map(this::toResponse);
     }
 
+    @Transactional(readOnly = true)
+    public List<ApiKeyResponse> listOrganizationKeys(String userId, String organizationId) {
+        accessService.requireMembership(userId, organizationId);
+        return apiKeyRepository.findAllByOrganizationId(organizationId).stream()
+                .map(ApiKeyResponse::from)
+                .toList();
+    }
+
     /**
      * Look up a single API key by ID.
      */

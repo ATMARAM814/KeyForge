@@ -79,6 +79,9 @@ public class ServiceListingService {
     @Transactional(readOnly = true)
     public List<ServiceListingResponse> getMyServices() {
         AuthenticatedUser current = currentUserProvider.get();
+        if (current.getRole() != Role.PROVIDER && current.getRole() != Role.ADMIN) {
+            throw new ForbiddenOperationException("Only Provider accounts can view provider service listings");
+        }
         return serviceRepository.findByProviderUserIdOrderByCreatedAtDesc(current.getUserId()).stream()
                 .map(ServiceListingResponse::from)
                 .toList();
@@ -169,6 +172,10 @@ public class ServiceListingService {
 
     @Transactional
     public void clearAllServices() {
+        AuthenticatedUser current = currentUserProvider.get();
+        if (current.getRole() != Role.ADMIN) {
+            throw new ForbiddenOperationException("Only Admin accounts can clear all service listings");
+        }
         serviceRepository.deleteAll();
     }
 
@@ -269,12 +276,19 @@ public class ServiceListingService {
             approvalStatus = "PENDING_APPROVAL";
         }
 
-        // 4. Allowed Endpoints (validated against provider's declared endpoints)
+        // 4. Allowed Endpoints (validated against provider's resolved declared endpoints)
         String allowedEndpointsJson = null;
         if (request != null && request.allowedEndpoints() != null && !request.allowedEndpoints().isEmpty()) {
+            List<DeclaredEndpointPermission> providerEffective = ServiceListingResponse.resolveEffectiveEndpoints(service);
+            String providerEffectiveJson = service.getDeclaredEndpoints();
+            try {
+                if ((providerEffectiveJson == null || providerEffectiveJson.isBlank()) && !providerEffective.isEmpty()) {
+                    providerEffectiveJson = objectMapper.writeValueAsString(providerEffective);
+                }
+            } catch (Exception ignored) {}
             List<DeclaredEndpointPermission> validated = filterAllowedEndpointsAgainstProvider(
                     request.allowedEndpoints(),
-                    service.getDeclaredEndpoints()
+                    providerEffectiveJson
             );
             try {
                 allowedEndpointsJson = objectMapper.writeValueAsString(validated);
@@ -363,6 +377,9 @@ public class ServiceListingService {
     @Transactional(readOnly = true)
     public List<ApiKeyResponse> getProviderRateLimitRequests() {
         AuthenticatedUser current = currentUserProvider.get();
+        if (current.getRole() != Role.PROVIDER && current.getRole() != Role.ADMIN) {
+            throw new ForbiddenOperationException("Only Provider accounts can view rate-limit elevation requests");
+        }
         return apiKeyRepository.findAllRateLimitRequestsForProvider(current.getUserId()).stream()
                 .map(ApiKeyResponse::from)
                 .toList();
@@ -466,11 +483,18 @@ public class ServiceListingService {
                 true // isConsoleTest: enables interactive console testing without transport mismatch failure
         );
 
+        long latency = Math.max(15, (long) (Math.random() * 85) + 30);
+
         if (!enforcement.allowed()) {
+            usageLoggingService.recordUsage(
+                    apiKey,
+                    targetPath,
+                    httpMethod,
+                    enforcement.httpStatus(),
+                    latency
+            );
             throw new GatewayPolicyException(enforcement.httpStatus(), enforcement.errorCode(), enforcement.errorMessage());
         }
-
-        long latency = Math.max(15, (long) (Math.random() * 85) + 30);
 
         usageLoggingService.recordUsage(
                 apiKey,

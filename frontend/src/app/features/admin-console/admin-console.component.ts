@@ -29,10 +29,7 @@ import { Subscription, interval } from 'rxjs';
           <h1>Admin Console</h1>
           <p class="kf-page-subtitle">Cross-organization platform metrics, access controls, and user active access summary.</p>
         </div>
-        <span class="live-polling-indicator">
-          <mat-icon class="live-polling-dot">fiber_manual_record</mat-icon>
-          Live (polling every 10s)
-        </span>
+        <span class="live-polling-indicator">Auto-refresh: 10s</span>
       </div>
 
       @if (loading()) {
@@ -172,7 +169,7 @@ import { Subscription, interval } from 'rxjs';
     }
 
     .kf-stat-card__icon {
-      color: #3f51b5;
+      color: #52525b;
       margin-bottom: 8px;
     }
 
@@ -253,9 +250,9 @@ import { Subscription, interval } from 'rxjs';
 
     .org-role {
       font-size: 10px;
-      font-weight: 700;
-      background-color: rgba(63, 81, 181, 0.1);
-      color: #3f51b5;
+      font-weight: 600;
+      background-color: #f4f4f5;
+      color: #27272a;
       padding: 1px 5px;
       border-radius: 4px;
       text-transform: uppercase;

@@ -297,142 +297,130 @@ import { PublishServiceDialogComponent } from './publish-service-dialog.componen
   `,
   styles: [`
     .kf-provider-page {
-      padding: 32px;
-      max-width: 1280px;
+      padding: 28px 32px;
+      max-width: 1200px;
       margin: 0 auto;
     }
 
     .kf-provider-header {
       display: flex;
       justify-content: space-between;
-      align-items: center;
-      margin-bottom: 24px;
+      align-items: flex-end;
+      margin-bottom: 20px;
     }
 
     .kf-provider-header h1 {
-      font-size: 26px;
-      font-weight: 800;
+      font-size: 22px;
+      font-weight: 600;
       margin: 0 0 4px 0;
-      color: #0f172a;
+      color: #18181b;
+      letter-spacing: -0.02em;
     }
 
     .kf-provider-header p {
-      color: #64748b;
+      color: #71717a;
       margin: 0;
-      font-size: 14px;
+      font-size: 13.5px;
     }
 
     .kf-btn-publish {
-      height: 42px;
-      font-weight: 600;
-      background: #4f46e5 !important;
-      color: #fff !important;
-      border-radius: 8px;
+      height: 36px;
+      font-weight: 500;
+      background: #18181b !important;
+      color: #ffffff !important;
+      border-radius: 6px !important;
     }
 
     .kf-metrics-row {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 16px;
-      margin-bottom: 24px;
+      margin-bottom: 20px;
     }
 
     .kf-metric-card {
-      padding: 20px !important;
-      border-radius: 10px !important;
+      padding: 16px 20px !important;
+      border-radius: 8px !important;
       background: #ffffff;
-      border: 1px solid #e2e8f0;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+      border: 1px solid #e4e4e7;
     }
 
     .kf-metric-label {
       font-size: 12px;
-      color: #64748b;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
+      color: #71717a;
+      font-weight: 500;
       margin-bottom: 6px;
     }
 
     .kf-metric-value {
-      font-size: 24px;
-      font-weight: 800;
-      color: #0f172a;
+      font-size: 22px;
+      font-weight: 600;
+      color: #18181b;
+      font-variant-numeric: tabular-nums;
     }
 
     .kf-metric-alert {
-      color: #d97706;
+      color: #b45309;
     }
 
     .kf-status-up {
-      color: #16a34a;
+      color: #166534;
     }
 
     .kf-tab-bar {
       display: flex;
-      gap: 12px;
-      margin-bottom: 16px;
-      border-bottom: 2px solid #e2e8f0;
-      padding-bottom: 2px;
+      gap: 6px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid #e4e4e7;
     }
 
     .kf-tab-btn {
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding: 10px 18px;
+      gap: 6px;
+      padding: 8px 14px;
       border: none;
+      border-bottom: 2px solid transparent;
       background: transparent;
-      color: #64748b;
-      font-weight: 600;
-      font-size: 14px;
+      color: #71717a;
+      font-weight: 500;
+      font-size: 13.5px;
       cursor: pointer;
-      border-radius: 8px 8px 0 0;
-      transition: all 0.2s ease;
-      position: relative;
     }
 
     .kf-tab-btn:hover {
-      color: #0f172a;
-      background: #f1f5f9;
+      color: #18181b;
     }
 
     .kf-tab-btn.active {
-      color: #4f46e5;
-      border-bottom: 3px solid #4f46e5;
-      background: #eef2ff;
+      color: #18181b;
+      border-bottom-color: #18181b;
+      font-weight: 600;
     }
 
     .kf-tab-count {
-      background: #e2e8f0;
-      color: #475569;
+      background: #f4f4f5;
+      color: #52525b;
       font-size: 11px;
-      padding: 2px 7px;
-      border-radius: 999px;
-      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-weight: 600;
     }
 
     .kf-tab-badge {
-      background: #ef4444;
+      background: #dc2626;
       color: #fff;
       font-size: 11px;
-      padding: 2px 7px;
-      border-radius: 999px;
-      font-weight: 700;
-      animation: pulse 2s infinite;
-    }
-
-    @keyframes pulse {
-      0%, 100% { transform: scale(1); }
-      50% { transform: scale(1.15); }
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-weight: 600;
     }
 
     .kf-services-table-card {
-      border-radius: 12px !important;
+      border-radius: 8px !important;
       overflow: hidden;
       padding: 0 !important;
-      border: 1px solid #e2e8f0;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+      border: 1px solid #e4e4e7;
     }
 
     .kf-table {
@@ -440,25 +428,23 @@ import { PublishServiceDialogComponent } from './publish-service-dialog.componen
     }
 
     .kf-table th {
-      background: #f8fafc;
-      color: #475569;
-      font-weight: 700;
+      background: #fafafa;
+      color: #71717a;
+      font-weight: 500;
       font-size: 12px;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      padding: 14px 16px;
+      padding: 12px 16px;
     }
 
     .kf-table td {
-      padding: 16px;
-      border-bottom: 1px solid #f1f5f9;
+      padding: 14px 16px;
+      border-bottom: 1px solid #f4f4f5;
       vertical-align: middle;
     }
 
     .kf-table-name {
-      font-weight: 700;
-      color: #0f172a;
-      font-size: 14px;
+      font-weight: 600;
+      color: #18181b;
+      font-size: 13.5px;
       margin-bottom: 4px;
     }
 
@@ -470,20 +456,20 @@ import { PublishServiceDialogComponent } from './publish-service-dialog.componen
 
     .kf-cat-badge {
       font-size: 11px;
-      padding: 2px 8px;
-      border-radius: 6px;
-      background: #e0e7ff;
-      color: #3730a3;
-      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: #f4f4f5;
+      color: #3f3f46;
+      font-weight: 500;
     }
 
     .kf-tier-badge {
       font-size: 11px;
-      padding: 2px 8px;
-      border-radius: 6px;
-      background: #f1f5f9;
-      color: #475569;
-      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: #fafafa;
+      color: #71717a;
+      border: 1px solid #e4e4e7;
     }
 
     .kf-policy-tags {
@@ -494,16 +480,16 @@ import { PublishServiceDialogComponent } from './publish-service-dialog.componen
 
     .kf-policy-tag {
       font-size: 11px;
-      padding: 2px 7px;
+      padding: 2px 6px;
       border-radius: 4px;
-      background: #f1f5f9;
-      color: #334155;
-      font-weight: 600;
-      border: 1px solid #e2e8f0;
+      background: #fafafa;
+      color: #3f3f46;
+      font-weight: 500;
+      border: 1px solid #e4e4e7;
     }
 
     .kf-tag-ok {
-      background: #dcfce7;
+      background: #f0fdf4;
       color: #166534;
       border-color: #bbf7d0;
     }
@@ -515,7 +501,7 @@ import { PublishServiceDialogComponent } from './publish-service-dialog.componen
     }
 
     .kf-tag-warn {
-      background: #fef3c7;
+      background: #fffbeb;
       color: #92400e;
       border-color: #fde68a;
     }
@@ -530,26 +516,26 @@ import { PublishServiceDialogComponent } from './publish-service-dialog.componen
     .kf-client-chip {
       font-size: 10px;
       text-transform: uppercase;
-      font-weight: 700;
-      padding: 1px 6px;
+      font-weight: 600;
+      padding: 1px 5px;
       border-radius: 4px;
-      background: #e2e8f0;
-      color: #334155;
+      background: #f4f4f5;
+      color: #52525b;
     }
 
     .kf-owner-email {
       font-size: 12px;
-      color: #64748b;
+      color: #71717a;
     }
 
     .kf-baseline-line {
       font-size: 12px;
-      color: #475569;
+      color: #52525b;
       margin-bottom: 2px;
     }
 
     .kf-baseline-line span {
-      color: #64748b;
+      color: #71717a;
       margin-right: 4px;
     }
 
@@ -561,39 +547,39 @@ import { PublishServiceDialogComponent } from './publish-service-dialog.componen
     }
 
     .kf-quota-current {
-      color: #64748b;
+      color: #71717a;
     }
 
     .kf-arrow-icon {
       font-size: 16px;
       width: 16px;
       height: 16px;
-      color: #94a3b8;
+      color: #a1a1aa;
     }
 
     .kf-quota-requested {
-      font-weight: 800;
-      color: #4f46e5;
+      font-weight: 600;
+      color: #18181b;
     }
 
     .kf-reason-box {
       margin-top: 6px;
-      background: #f8fafc;
+      background: #fafafa;
       padding: 6px 10px;
-      border-radius: 6px;
-      border-left: 3px solid #6366f1;
+      border-radius: 4px;
+      border-left: 2px solid #52525b;
       font-size: 12px;
-      color: #334155;
+      color: #3f3f46;
     }
 
     .kf-status-pill {
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      font-size: 12px;
-      font-weight: 700;
-      padding: 4px 10px;
-      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 2px 8px;
+      border-radius: 4px;
     }
 
     .kf-status-pill mat-icon {

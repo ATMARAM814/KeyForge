@@ -287,116 +287,112 @@ import { ApiErrorResponse } from '../../../core/models/api-error.model';
     .kf-auth-card {
       width: 100%;
       max-width: 520px;
-      padding: 36px 32px;
+      padding: 32px 28px;
       background: #ffffff !important;
-      color: #0f172a !important;
-      border: 1px solid #e2e8f0 !important;
-      border-radius: 16px !important;
-      box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08), 0 8px 10px -6px rgba(15, 23, 42, 0.04) !important;
+      color: #18181b !important;
+      border: 1px solid #e4e4e7 !important;
+      border-radius: 8px !important;
+      box-shadow: none !important;
     }
 
     .kf-auth-card__brand {
-      font-weight: 800;
-      font-size: 22px;
-      color: #4f46e5;
-      margin-bottom: 18px;
+      font-weight: 700;
+      font-size: 16px;
+      color: #18181b;
+      margin-bottom: 16px;
       letter-spacing: -0.02em;
     }
 
     h1 {
-      font-size: 24px;
-      font-weight: 700;
-      margin: 0 0 6px 0;
-      color: #0f172a;
+      font-size: 20px;
+      font-weight: 600;
+      margin: 0 0 4px 0;
+      color: #18181b;
       letter-spacing: -0.02em;
     }
 
     .kf-auth-card__subtitle {
-      color: #64748b;
-      margin: 0 0 24px 0;
-      font-size: 14px;
+      color: #71717a;
+      margin: 0 0 20px 0;
+      font-size: 13.5px;
       line-height: 1.4;
     }
 
-    /* Role Selector Tabs */
     .kf-role-selector {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 12px;
-      margin-bottom: 24px;
+      gap: 10px;
+      margin-bottom: 20px;
     }
 
     .kf-role-tab {
-      background: #f8fafc;
-      border: 1.5px solid #e2e8f0;
-      border-radius: 12px;
-      padding: 12px;
+      background: #fafafa;
+      border: 1px solid #e4e4e7;
+      border-radius: 6px;
+      padding: 10px 12px;
       display: flex;
       align-items: center;
       gap: 10px;
       cursor: pointer;
-      color: #64748b;
+      color: #71717a;
       text-align: left;
-      transition: all 0.2s ease;
     }
 
     .kf-role-tab mat-icon {
-      font-size: 24px;
-      width: 24px;
-      height: 24px;
+      font-size: 20px;
+      width: 20px;
+      height: 20px;
     }
 
     .kf-role-tab strong {
       display: block;
-      font-size: 14px;
-      color: #1e293b;
+      font-size: 13.5px;
+      color: #18181b;
     }
 
     .kf-role-tab span {
       display: block;
       font-size: 11px;
-      opacity: 0.85;
       margin-top: 2px;
     }
 
     .kf-role-tab:hover {
-      background: #f1f5f9;
-      border-color: #cbd5e1;
+      background: #f4f4f5;
     }
 
     .kf-role-tab--active {
-      border-color: #4f46e5;
-      background: #eef2ff;
-      color: #4f46e5;
+      border-color: #18181b;
+      background: #ffffff;
+      color: #18181b;
     }
 
     .kf-role-tab--active strong {
-      color: #4f46e5;
+      color: #18181b;
     }
 
     .kf-role-section-title {
       display: flex;
       align-items: center;
-      gap: 8px;
-      font-size: 12.5px;
-      font-weight: 700;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 600;
       text-transform: uppercase;
-      letter-spacing: 0.8px;
-      color: #4f46e5;
-      margin: 18px 0 14px 0;
+      letter-spacing: 0.05em;
+      color: #52525b;
+      margin: 16px 0 12px 0;
       padding-bottom: 6px;
-      border-bottom: 1px solid #e0e7ff;
+      border-bottom: 1px solid #f4f4f5;
     }
 
     .kf-role-section-title--prov {
-      color: #059669;
-      border-bottom-color: #d1fae5;
+      color: #18181b;
+      border-bottom-color: #f4f4f5;
     }
 
     .kf-section-icon {
-      font-size: 16px;
-      width: 16px;
-      height: 16px;
+      font-size: 15px;
+      width: 15px;
+      height: 15px;
     }
 
     .kf-full-width {
@@ -405,45 +401,40 @@ import { ApiErrorResponse } from '../../../core/models/api-error.model';
     }
 
     .kf-auth-card__submit {
-      margin-top: 14px;
-      height: 46px;
-      background: #4f46e5 !important;
+      margin-top: 12px;
+      height: 40px;
+      background: #18181b !important;
       color: #ffffff !important;
-      font-weight: 700;
-      font-size: 14.5px;
-      letter-spacing: -0.01em;
-      border-radius: 8px;
+      font-weight: 500;
+      font-size: 14px;
+      border-radius: 6px;
     }
 
     .kf-auth-card__submit--prov {
-      background: #059669 !important;
+      background: #18181b !important;
     }
 
     .kf-auth-card__error {
       background: #fef2f2;
       border: 1px solid #fecaca;
-      color: #dc2626;
-      padding: 10px 14px;
-      border-radius: 8px;
+      color: #991b1b;
+      padding: 9px 12px;
+      border-radius: 6px;
       font-size: 13px;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
     }
 
     .kf-auth-card__footer {
       text-align: center;
-      margin-top: 24px;
-      font-size: 13.5px;
-      color: #64748b;
+      margin-top: 20px;
+      font-size: 13px;
+      color: #71717a;
     }
 
     .kf-auth-card__footer a {
-      color: #4f46e5;
-      text-decoration: none;
-      font-weight: 600;
-    }
-
-    .kf-auth-card__footer a:hover {
+      color: #18181b;
       text-decoration: underline;
+      font-weight: 600;
     }
   `],
 })

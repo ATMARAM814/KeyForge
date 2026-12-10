@@ -10,6 +10,7 @@ import com.credx.keyforge.repository.UserRepository;
 import com.credx.keyforge.service.UsageAnalyticsService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -33,6 +34,7 @@ public class AdminController {
     }
 
     @GetMapping("/users")
+    @Transactional(readOnly = true)
     public ResponseEntity<List<UserSummaryResponse>> listUsers() {
         List<User> users = userRepository.findAll();
         List<OrganizationMembership> memberships = membershipRepository.findAll();

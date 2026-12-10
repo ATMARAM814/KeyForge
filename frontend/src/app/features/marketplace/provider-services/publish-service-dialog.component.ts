@@ -211,7 +211,7 @@ import { DeclaredEndpointPermission, ServiceCategory } from '../../../core/model
     }
 
     .kf-dialog-title span {
-      color: #6366f1;
+      color: #18181b;
     }
 
     .kf-dialog-content {
@@ -237,14 +237,14 @@ import { DeclaredEndpointPermission, ServiceCategory } from '../../../core/model
     }
 
     .kf-code-font {
-      font-family: monospace;
+      font-family: 'JetBrains Mono', monospace;
       font-size: 13px;
     }
 
     .kf-policy-section {
-      background: #f8fafc;
-      border: 1px solid #e2e8f0;
-      border-radius: 8px;
+      background: #fafafa;
+      border: 1px solid #e4e4e7;
+      border-radius: 6px;
       padding: 14px;
       margin-bottom: 8px;
     }
@@ -254,18 +254,18 @@ import { DeclaredEndpointPermission, ServiceCategory } from '../../../core/model
       align-items: center;
       gap: 6px;
       font-size: 13.5px;
-      color: #1e293b;
+      color: #18181b;
       margin-bottom: 4px;
     }
 
     .kf-section-header span {
       font-size: 18px;
-      color: #4f46e5;
+      color: #52525b;
     }
 
     .kf-section-sub {
       font-size: 12px;
-      color: #64748b;
+      color: #71717a;
       margin: 0 0 10px 0;
     }
 
@@ -281,16 +281,16 @@ import { DeclaredEndpointPermission, ServiceCategory } from '../../../core/model
       align-items: center;
       justify-content: space-between;
       background: #ffffff;
-      border: 1px solid #cbd5e1;
+      border: 1px solid #e4e4e7;
       padding: 4px 10px;
       border-radius: 6px;
     }
 
     .kf-ep-method-badge {
       font-size: 11px;
-      font-weight: 700;
-      color: #4f46e5;
-      background: #eef2ff;
+      font-weight: 600;
+      color: #18181b;
+      background: #f4f4f5;
       padding: 2px 6px;
       border-radius: 4px;
     }

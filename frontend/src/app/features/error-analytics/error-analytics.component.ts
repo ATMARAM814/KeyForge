@@ -127,9 +127,9 @@ import { LoadingSpinnerComponent } from '../../shared/components/loading-spinner
               <th mat-header-cell *matHeaderCellDef>Status</th>
               <td mat-cell *matCellDef="let row">
                 @if (row.isRateLimited) {
-                  <span class="kf-chip kf-chip--danger">🔴 RATE LIMITED</span>
+                  <span class="kf-chip kf-chip--danger">Rate limited</span>
                 } @else {
-                  <span class="kf-chip kf-chip--success">🟢 NORMAL</span>
+                  <span class="kf-chip kf-chip--success">Normal</span>
                 }
               </td>
             </ng-container>
@@ -205,7 +205,7 @@ import { LoadingSpinnerComponent } from '../../shared/components/loading-spinner
     }
 
     .kf-stat-card__icon {
-      color: #3f51b5;
+      color: #52525b;
       margin-bottom: 8px;
     }
 

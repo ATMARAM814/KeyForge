@@ -28,8 +28,8 @@ import { EmptyStateComponent } from '../../shared/components/empty-state/empty-s
     <div class="kf-page">
       <div class="kf-page-header">
         <div>
-          <h1 class="kf-page-title">Security & Audit Log</h1>
-          <p class="kf-page-subtitle">Complete chronological record of all API key operations, service subscriptions, and security events.</p>
+          <h1 class="kf-page-title">Audit Log</h1>
+          <p class="kf-page-subtitle">{{ roleSubtitle() }}</p>
         </div>
         <button mat-stroked-button (click)="load()" class="kf-refresh-btn">
           <mat-icon>refresh</mat-icon>
@@ -115,26 +115,26 @@ import { EmptyStateComponent } from '../../shared/components/empty-state/empty-s
     }
 
     .kf-page-title {
-      font-size: 24px;
-      font-weight: 700;
-      color: #0f172a;
-      margin: 0 0 6px 0;
+      font-size: 22px;
+      font-weight: 600;
+      color: #18181b;
+      margin: 0 0 4px 0;
     }
 
     .kf-page-subtitle {
-      color: #64748b;
-      font-size: 14px;
+      color: #71717a;
+      font-size: 13.5px;
       margin: 0;
     }
 
     .kf-refresh-btn {
-      color: #475569;
-      border-color: #cbd5e1;
+      color: #27272a;
+      border-color: #e4e4e7;
     }
 
     .kf-table-card {
       background: #ffffff;
-      border: 1px solid #e2e8f0;
+      border: 1px solid #e4e4e7;
       border-radius: 8px;
       overflow: hidden;
     }
@@ -153,64 +153,74 @@ import { EmptyStateComponent } from '../../shared/components/empty-state/empty-s
 
     .kf-action-badge {
       display: inline-block;
-      font-size: 11.5px;
-      font-weight: 700;
-      padding: 3px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 7px;
       border-radius: 4px;
-      letter-spacing: 0.3px;
+      letter-spacing: 0.02em;
+      border: 1px solid #e4e4e7;
     }
 
     .action-chip-created {
-      background-color: #dcfce7;
-      color: #15803d;
+      background-color: #f0fdf4;
+      color: #166534;
+      border-color: #bbf7d0;
     }
 
     .action-chip-revoked {
-      background-color: #fee2e2;
-      color: #b91c1c;
+      background-color: #fef2f2;
+      color: #991b1b;
+      border-color: #fecaca;
     }
 
     .action-chip-rotated {
-      background-color: #e0f2fe;
-      color: #0369a1;
+      background-color: #f4f4f5;
+      color: #18181b;
+      border-color: #d4d4d8;
     }
 
     .action-chip-published {
-      background-color: #f3e8ff;
-      color: #7e22ce;
+      background-color: #f4f4f5;
+      color: #18181b;
+      border-color: #d4d4d8;
     }
 
     .action-chip-deleted {
       background-color: #fef2f2;
       color: #991b1b;
+      border-color: #fecaca;
     }
 
     .action-chip-approved {
-      background-color: #ecfdf5;
-      color: #047857;
+      background-color: #f0fdf4;
+      color: #166534;
+      border-color: #bbf7d0;
     }
 
     .action-chip-registered {
-      background-color: #fef9c3;
-      color: #a16207;
+      background-color: #fafafa;
+      color: #3f3f46;
+      border-color: #e4e4e7;
     }
 
     .action-chip-default {
-      background-color: #f1f5f9;
-      color: #475569;
+      background-color: #fafafa;
+      color: #52525b;
+      border-color: #e4e4e7;
     }
 
     .kf-details-cell {
       font-size: 13px;
-      color: #334155;
+      color: #3f3f46;
     }
 
     .kf-target-code {
       font-size: 11.5px;
-      background: #f1f5f9;
+      background: #fafafa;
+      border: 1px solid #e4e4e7;
       padding: 2px 6px;
       border-radius: 4px;
-      color: #475569;
+      color: #52525b;
     }
   `],
 })
@@ -230,9 +240,21 @@ export class AuditLogComponent implements OnInit {
     this.load();
   }
 
+  roleSubtitle(): string {
+    const role = this.sessionState.currentUser()?.role;
+    if (role === 'ADMIN') {
+      return 'Platform-wide user registration, service, and API key audit history.';
+    }
+    if (role === 'PROVIDER') {
+      return 'Audit history for your published services and rate-limit approvals.';
+    }
+    return 'Audit history for your API key subscriptions and quota events.';
+  }
+
   load(): void {
     this.loading.set(true);
-    const orgId = this.sessionState.currentOrgId();
+    const isAdmin = this.sessionState.currentUser()?.role === 'ADMIN';
+    const orgId = isAdmin ? null : this.sessionState.currentOrgId();
 
     this.orgService.getAuditLogs(orgId, this.pageIndex(), this.pageSize()).subscribe({
       next: (page) => {
