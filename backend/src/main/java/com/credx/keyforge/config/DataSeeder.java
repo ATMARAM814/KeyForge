@@ -47,7 +47,23 @@ public class DataSeeder implements CommandLineRunner {
             jdbcTemplate.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS default_rate_limit INT");
             jdbcTemplate.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS sla_tier VARCHAR(100)");
             jdbcTemplate.execute("ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS service_id VARCHAR(36)");
-            jdbcTemplate.execute("ALTER TABLE service_listings ADD COLUMN IF NOT EXISTS declared_endpoints VARCHAR(3000)");
+            jdbcTemplate.execute("ALTER TABLE service_listings ADD COLUMN IF NOT EXISTS declared_endpoints TEXT");
+            jdbcTemplate.execute("ALTER TABLE service_listings ALTER COLUMN declared_endpoints TYPE TEXT");
+            jdbcTemplate.execute("ALTER TABLE service_listings ADD COLUMN IF NOT EXISTS is_sandbox BOOLEAN DEFAULT FALSE");
+            jdbcTemplate.execute("UPDATE service_listings SET is_sandbox = FALSE WHERE is_sandbox IS NULL");
+            jdbcTemplate.execute("ALTER TABLE service_listings ADD COLUMN IF NOT EXISTS billing_unit VARCHAR(40)");
+            jdbcTemplate.execute("ALTER TABLE service_listings ADD COLUMN IF NOT EXISTS price_per_unit_usd DOUBLE PRECISION");
+            jdbcTemplate.execute("ALTER TABLE service_listings ADD COLUMN IF NOT EXISTS sample_error_response VARCHAR(2000)");
+            jdbcTemplate.execute("ALTER TABLE service_listings ADD COLUMN IF NOT EXISTS sample_error_status_code INT");
+            jdbcTemplate.execute("ALTER TABLE service_listings ADD COLUMN IF NOT EXISTS health_check_path VARCHAR(500)");
+            jdbcTemplate.execute("ALTER TABLE service_listings ADD COLUMN IF NOT EXISTS upstream_auth_type VARCHAR(30)");
+            jdbcTemplate.execute("ALTER TABLE service_listings ADD COLUMN IF NOT EXISTS upstream_header_name VARCHAR(100)");
+            jdbcTemplate.execute("ALTER TABLE service_listings ADD COLUMN IF NOT EXISTS upstream_secret_encrypted VARCHAR(2000)");
+            jdbcTemplate.execute("ALTER TABLE service_listings ADD COLUMN IF NOT EXISTS status VARCHAR(30)");
+            jdbcTemplate.execute("UPDATE service_listings SET status = 'PUBLISHED' WHERE status IS NULL");
+            jdbcTemplate.execute("UPDATE service_listings SET upstream_auth_type = 'NONE' WHERE upstream_auth_type IS NULL");
+            jdbcTemplate.execute("ALTER TABLE service_listings DROP CONSTRAINT IF EXISTS service_listings_status_check");
+            jdbcTemplate.execute("ALTER TABLE service_listings ADD CONSTRAINT service_listings_status_check CHECK (status IN ('DRAFT', 'PUBLISHED', 'DEPRECATED'))");
             jdbcTemplate.execute("ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS details VARCHAR(1000)");
             log.info("Schema verified and updated successfully");
         } catch (Exception e) {

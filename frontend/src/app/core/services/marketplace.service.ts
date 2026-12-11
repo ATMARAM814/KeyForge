@@ -4,10 +4,16 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
   CreateServiceListingRequest,
+  OpenApiImportResponse,
   ServiceCategory,
   ServiceInvocationResponse,
   ServiceListing,
+  ServiceStatus,
   SubscribeServiceRequest,
+  TestConnectionRequest,
+  TestConnectionResponse,
+  TestEndpointRequest,
+  TestEndpointResponse,
 } from '../models/marketplace.model';
 import { ApiKey, ApiKeyCreatedResponse } from '../models/api-key.model';
 
@@ -33,12 +39,38 @@ export class MarketplaceService {
     return this.http.get<ServiceListing[]>(`${this.baseUrl}/mine`);
   }
 
+  getPlayableServices(): Observable<ServiceListing[]> {
+    return this.http.get<ServiceListing[]>(`${this.baseUrl}/console`);
+  }
+
   getServiceById(id: string): Observable<ServiceListing> {
     return this.http.get<ServiceListing>(`${this.baseUrl}/${id}`);
   }
 
   createService(payload: CreateServiceListingRequest): Observable<ServiceListing> {
     return this.http.post<ServiceListing>(this.baseUrl, payload);
+  }
+
+  updateService(id: string, payload: CreateServiceListingRequest): Observable<ServiceListing> {
+    return this.http.put<ServiceListing>(`${this.baseUrl}/${id}`, payload);
+  }
+
+  updateServiceStatus(id: string, status: ServiceStatus): Observable<ServiceListing> {
+    return this.http.patch<ServiceListing>(`${this.baseUrl}/${id}/status`, { status });
+  }
+
+  importOpenApi(file: File): Observable<OpenApiImportResponse> {
+    const formData = new FormData();
+    formData.append('file', file);
+    return this.http.post<OpenApiImportResponse>(`${this.baseUrl}/import-openapi`, formData);
+  }
+
+  testConnection(payload: TestConnectionRequest): Observable<TestConnectionResponse> {
+    return this.http.post<TestConnectionResponse>(`${this.baseUrl}/test-connection`, payload);
+  }
+
+  testEndpoint(payload: TestEndpointRequest): Observable<TestEndpointResponse> {
+    return this.http.post<TestEndpointResponse>(`${this.baseUrl}/test-endpoint`, payload);
   }
 
   deleteService(id: string): Observable<void> {

@@ -1,6 +1,8 @@
 package com.credx.keyforge.dto.marketplace;
 
 import com.credx.keyforge.entity.ServiceCategory;
+import com.credx.keyforge.entity.ServiceStatus;
+import com.credx.keyforge.entity.UpstreamAuthType;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -25,6 +27,8 @@ public record CreateServiceListingRequest(
         String documentation,
         String samplePayload,
         String sampleResponse,
+        String sampleErrorResponse,
+        Integer sampleErrorStatusCode,
 
         Integer rateLimitPerMinute,
         String pricingTier,
@@ -38,6 +42,13 @@ public record CreateServiceListingRequest(
         Integer maxRateLimit,
         String allowedScopes,
         String allowedModels,
-        List<DeclaredEndpointPermission> declaredEndpoints
+        List<DeclaredEndpointPermission> declaredEndpoints,
+
+        String healthCheckPath,
+        UpstreamAuthType upstreamAuthType,
+        String upstreamHeaderName,
+        String upstreamSecret,
+        ServiceStatus status,
+        Boolean isSandbox
 ) {
 }

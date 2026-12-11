@@ -52,6 +52,12 @@ public class ServiceListing {
     @Column(name = "sample_response", length = 2000)
     private String sampleResponse;
 
+    @Column(name = "sample_error_response", length = 2000)
+    private String sampleErrorResponse;
+
+    @Column(name = "sample_error_status_code")
+    private Integer sampleErrorStatusCode;
+
     @Column(name = "rate_limit_per_minute", nullable = false)
     @Builder.Default
     private Integer rateLimitPerMinute = 60;
@@ -116,18 +122,51 @@ public class ServiceListing {
     private String allowedModels;
 
     /**
-     * JSON-serialized list of endpoints and methods declared by the Provider.
-     * e.g. [{"endpoint":"/v1/chat/completions","methods":["POST"]}]
+     * JSON-serialized list of endpoints, methods, and per-operation sample configs declared by the Provider.
      */
-    @Column(name = "declared_endpoints", length = 3000)
+    @Column(name = "declared_endpoints", columnDefinition = "TEXT")
     private String declaredEndpoints;
+
+    @Column(name = "is_sandbox")
+    @Builder.Default
+    private Boolean isSandbox = false;
+
+    public boolean isSandbox() {
+        return Boolean.TRUE.equals(isSandbox);
+    }
+
+    @Column(name = "health_check_path", length = 500)
+    private String healthCheckPath;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "upstream_auth_type", length = 30)
+    @Builder.Default
+    private UpstreamAuthType upstreamAuthType = UpstreamAuthType.NONE;
+
+    @Column(name = "upstream_header_name", length = 100)
+    private String upstreamHeaderName;
+
+    @Column(name = "upstream_secret_encrypted", length = 2000)
+    private String upstreamSecretEncrypted;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", length = 30, nullable = false)
+    @Builder.Default
+    private ServiceStatus status = ServiceStatus.PUBLISHED;
+
+    public ServiceStatus getStatus() {
+        if (status != null) {
+            return status;
+        }
+        return Boolean.FALSE.equals(isActive) ? ServiceStatus.DEPRECATED : ServiceStatus.PUBLISHED;
+    }
 
     @Column(name = "is_active", nullable = false)
     @Builder.Default
     private Boolean isActive = true;
 
     public boolean isActive() {
-        return !Boolean.FALSE.equals(isActive);
+        return getStatus() == ServiceStatus.PUBLISHED && !Boolean.FALSE.equals(isActive);
     }
 
     @Column(name = "created_at", nullable = false, updatable = false)

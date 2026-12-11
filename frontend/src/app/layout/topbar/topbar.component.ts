@@ -4,16 +4,14 @@ import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatMenuModule } from '@angular/material/menu';
-import { MatDividerModule } from '@angular/material/divider';
 import { Router } from '@angular/router';
 import { SessionStateService } from '../../core/state/session-state.service';
-import { AuthService } from '../../core/services/auth.service';
 import { UserModeService } from '../../core/services/user-mode.service';
 
 @Component({
   selector: 'kf-topbar',
   standalone: true,
-  imports: [CommonModule, MatToolbarModule, MatIconModule, MatButtonModule, MatMenuModule, MatDividerModule],
+  imports: [CommonModule, MatToolbarModule, MatIconModule, MatButtonModule, MatMenuModule],
   template: `
     <mat-toolbar class="kf-topbar">
       <button mat-icon-button (click)="menuToggle.emit()" aria-label="Toggle navigation" class="kf-menu-btn">
@@ -55,11 +53,6 @@ import { UserModeService } from '../../core/services/user-mode.service';
             </span>
           </div>
         </div>
-        <mat-divider style="border-top-color: #e4e4e7; margin: 4px 0;"></mat-divider>
-        <button mat-menu-item (click)="logout()" class="kf-menu-signout">
-          <mat-icon style="color: #dc2626; font-size: 18px; width: 18px; height: 18px; margin-right: 8px;">logout</mat-icon>
-          <span style="color: #dc2626; font-weight: 500; font-size: 13px;">Sign out</span>
-        </button>
       </mat-menu>
     </mat-toolbar>
   `,
@@ -144,7 +137,6 @@ import { UserModeService } from '../../core/services/user-mode.service';
 export class TopbarComponent {
   protected readonly sessionState = inject(SessionStateService);
   protected readonly userModeService = inject(UserModeService);
-  private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
 
   menuToggle = output<void>();
@@ -171,10 +163,5 @@ export class TopbarComponent {
 
   selectOrg(orgId: string): void {
     this.sessionState.setCurrentOrg(orgId);
-  }
-
-  logout(): void {
-    this.authService.logout();
-    this.router.navigate(['/login']);
   }
 }

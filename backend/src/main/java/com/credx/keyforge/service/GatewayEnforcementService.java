@@ -4,6 +4,7 @@ import com.credx.keyforge.dto.marketplace.DeclaredEndpointPermission;
 import com.credx.keyforge.dto.marketplace.ServiceListingResponse;
 import com.credx.keyforge.entity.ApiKey;
 import com.credx.keyforge.entity.ApiKeyStatus;
+import com.credx.keyforge.entity.ServiceStatus;
 import com.credx.keyforge.repository.ApiKeyRepository;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -90,6 +91,13 @@ public class GatewayEnforcementService {
             apiKey.setStatus(ApiKeyStatus.EXPIRED);
             apiKeyRepository.save(apiKey);
             return EnforcementResult.denied(401, "KEY_EXPIRED", "The API key has expired", 100, List.of("Key is expired"));
+        }
+
+        // 1b. Service Listing Lifecycle Check
+        if (apiKey.getServiceListing() != null && apiKey.getServiceListing().getStatus() == ServiceStatus.DRAFT) {
+            return EnforcementResult.denied(403, "SERVICE_NOT_PUBLISHED",
+                    "This service is currently in DRAFT status and cannot serve API requests",
+                    50, List.of("Attempted invocation on DRAFT service listing"));
         }
 
         // 2. Client Restrictions (IP / Origin / App ID)

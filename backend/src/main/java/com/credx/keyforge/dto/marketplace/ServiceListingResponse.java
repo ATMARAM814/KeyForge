@@ -2,6 +2,8 @@ package com.credx.keyforge.dto.marketplace;
 
 import com.credx.keyforge.entity.ServiceCategory;
 import com.credx.keyforge.entity.ServiceListing;
+import com.credx.keyforge.entity.ServiceStatus;
+import com.credx.keyforge.entity.UpstreamAuthType;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -21,10 +23,13 @@ public record ServiceListingResponse(
         String documentation,
         String samplePayload,
         String sampleResponse,
+        String sampleErrorResponse,
+        Integer sampleErrorStatusCode,
         int rateLimitPerMinute,
         String pricingTier,
         String billingUnit,
         Double pricePerUnitUsd,
+        ServiceStatus status,
         boolean isActive,
         Instant createdAt,
         Integer maxExpiryDays,
@@ -34,7 +39,12 @@ public record ServiceListingResponse(
         int maxRateLimit,
         String allowedScopes,
         String allowedModels,
-        List<DeclaredEndpointPermission> declaredEndpoints
+        List<DeclaredEndpointPermission> declaredEndpoints,
+        String healthCheckPath,
+        UpstreamAuthType upstreamAuthType,
+        String upstreamHeaderName,
+        boolean hasUpstreamCredentials,
+        boolean isSandbox
 ) {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -53,10 +63,13 @@ public record ServiceListingResponse(
                 entity.getDocumentation(),
                 entity.getSamplePayload(),
                 entity.getSampleResponse(),
+                entity.getSampleErrorResponse(),
+                entity.getSampleErrorStatusCode(),
                 entity.getRateLimitPerMinute(),
                 entity.getPricingTier(),
                 entity.getBillingUnit(),
                 entity.getPricePerUnitUsd(),
+                entity.getStatus(),
                 entity.isActive(),
                 entity.getCreatedAt(),
                 entity.getMaxExpiryDays() != null ? entity.getMaxExpiryDays() : 365,
@@ -66,7 +79,12 @@ public record ServiceListingResponse(
                 entity.getMaxRateLimit() > 0 ? entity.getMaxRateLimit() : 1000,
                 entity.getAllowedScopes(),
                 entity.getAllowedModels(),
-                endpoints
+                endpoints,
+                entity.getHealthCheckPath(),
+                entity.getUpstreamAuthType() != null ? entity.getUpstreamAuthType() : UpstreamAuthType.NONE,
+                entity.getUpstreamHeaderName(),
+                entity.getUpstreamSecretEncrypted() != null && !entity.getUpstreamSecretEncrypted().isBlank(),
+                entity.isSandbox()
         );
     }
 

@@ -2,18 +2,18 @@ package com.credx.keyforge.controller;
 
 import com.credx.keyforge.dto.apikey.ApiKeyCreatedResponse;
 import com.credx.keyforge.dto.apikey.ApiKeyResponse;
-import com.credx.keyforge.dto.marketplace.CreateServiceListingRequest;
-import com.credx.keyforge.dto.marketplace.ServiceInvocationRequest;
-import com.credx.keyforge.dto.marketplace.ServiceInvocationResponse;
-import com.credx.keyforge.dto.marketplace.ServiceListingResponse;
-import com.credx.keyforge.dto.marketplace.SubscribeServiceRequest;
+import com.credx.keyforge.dto.marketplace.*;
 import com.credx.keyforge.entity.ServiceCategory;
+import com.credx.keyforge.service.ConnectionTestService;
+import com.credx.keyforge.service.OpenApiImportService;
 import com.credx.keyforge.service.ServiceListingService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -23,12 +23,19 @@ import java.util.List;
 public class MarketplaceController {
 
     private final ServiceListingService serviceListingService;
+    private final OpenApiImportService openApiImportService;
+    private final ConnectionTestService connectionTestService;
 
     @GetMapping("/services")
     public ResponseEntity<List<ServiceListingResponse>> listServices(
             @RequestParam(required = false) ServiceCategory category,
             @RequestParam(required = false) String search) {
         return ResponseEntity.ok(serviceListingService.listServices(category, search));
+    }
+
+    @GetMapping("/services/console")
+    public ResponseEntity<List<ServiceListingResponse>> getPlayableServices() {
+        return ResponseEntity.ok(serviceListingService.getPlayableServices());
     }
 
     @GetMapping("/services/mine")
@@ -41,10 +48,41 @@ public class MarketplaceController {
         return ResponseEntity.ok(serviceListingService.getServiceById(id));
     }
 
+    @PostMapping(value = "/services/import-openapi", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<OpenApiImportResponse> importOpenApi(@RequestParam("file") MultipartFile file) {
+        return ResponseEntity.ok(openApiImportService.parseOpenApiSpec(file));
+    }
+
+    @PostMapping("/services/test-connection")
+    public ResponseEntity<TestConnectionResponse> testConnection(
+            @Valid @RequestBody TestConnectionRequest request) {
+        return ResponseEntity.ok(connectionTestService.testConnection(request));
+    }
+
+    @PostMapping("/services/test-endpoint")
+    public ResponseEntity<TestEndpointResponse> testEndpoint(
+            @Valid @RequestBody TestEndpointRequest request) {
+        return ResponseEntity.ok(connectionTestService.testEndpoint(request));
+    }
+
     @PostMapping("/services")
     public ResponseEntity<ServiceListingResponse> createService(
             @Valid @RequestBody CreateServiceListingRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(serviceListingService.createService(request));
+    }
+
+    @PutMapping("/services/{id}")
+    public ResponseEntity<ServiceListingResponse> updateService(
+            @PathVariable String id,
+            @Valid @RequestBody CreateServiceListingRequest request) {
+        return ResponseEntity.ok(serviceListingService.updateService(id, request));
+    }
+
+    @PatchMapping("/services/{id}/status")
+    public ResponseEntity<ServiceListingResponse> updateServiceStatus(
+            @PathVariable String id,
+            @Valid @RequestBody UpdateServiceStatusRequest request) {
+        return ResponseEntity.ok(serviceListingService.updateServiceStatus(id, request.status()));
     }
 
     @DeleteMapping("/services/{id}")

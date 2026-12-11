@@ -132,6 +132,51 @@ interface EndpointModelOption {
                 @if (service()?.description) {
                   <p class="kf-service-desc">{{ service()?.description }}</p>
                 }
+
+                <!-- API Reference Examples -->
+                @if (hasAnyExamples()) {
+                  <div class="kf-examples-box">
+                    <div class="kf-examples-title">Provider API Examples</div>
+
+                    @if (operationExampleTabs().length > 0) {
+                      <div class="kf-ex-tabs">
+                        @for (op of operationExampleTabs(); track op.key) {
+                          <button
+                            type="button"
+                            class="kf-ex-tab"
+                            [class.active]="selectedExampleKey() === op.key"
+                            (click)="selectedExampleKey.set(op.key)"
+                          >
+                            <strong>{{ op.method }}</strong> {{ op.endpoint }}
+                          </button>
+                        }
+                      </div>
+                    }
+
+                    @if (activeExample().samplePayload) {
+                      <div class="kf-example-item">
+                        <span class="kf-example-label">Sample Request Payload</span>
+                        <pre class="kf-example-code"><code>{{ activeExample().samplePayload }}</code></pre>
+                      </div>
+                    }
+                    @if (activeExample().sampleResponse) {
+                      <div class="kf-example-item">
+                        <span class="kf-example-label">
+                          Sample Success Response (HTTP {{ activeExample().successStatusCode || 200 }} — Example)
+                        </span>
+                        <pre class="kf-example-code"><code>{{ activeExample().sampleResponse }}</code></pre>
+                      </div>
+                    }
+                    @if (activeExample().sampleErrorResponse) {
+                      <div class="kf-example-item">
+                        <span class="kf-example-label kf-example-label--err">
+                          Sample Error Response (HTTP {{ activeExample().errorStatusCode || 400 }} — Example)
+                        </span>
+                        <pre class="kf-example-code"><code>{{ activeExample().sampleErrorResponse }}</code></pre>
+                      </div>
+                    }
+                  </div>
+                }
               </div>
             </div>
 
@@ -802,6 +847,77 @@ interface EndpointModelOption {
       margin: 0;
     }
 
+    .kf-examples-box {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid #e4e4e7;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .kf-examples-title {
+      font-size: 11.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #52525b;
+    }
+
+    .kf-ex-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .kf-ex-tab {
+      background: #ffffff;
+      border: 1px solid #e4e4e7;
+      border-radius: 5px;
+      padding: 3px 8px;
+      font-size: 11px;
+      font-family: monospace;
+      color: #3f3f46;
+      cursor: pointer;
+    }
+
+    .kf-ex-tab.active {
+      background: #18181b;
+      border-color: #18181b;
+      color: #ffffff;
+    }
+
+    .kf-example-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .kf-example-label {
+      font-size: 11.5px;
+      font-weight: 500;
+      color: #166534;
+    }
+
+    .kf-example-label--err {
+      color: #991b1b;
+    }
+
+    .kf-example-code {
+      margin: 0;
+      padding: 8px 10px;
+      background: #fafafa;
+      border: 1px solid #e4e4e7;
+      border-radius: 6px;
+      font-size: 11px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-x: hidden;
+      max-height: 140px;
+      overflow-y: auto;
+    }
+
     /* Right Column: Stepper */
     .kf-stepper {
       display: flex;
@@ -1358,6 +1474,7 @@ export class SubscribePageComponent implements OnInit {
   submitting = signal<boolean>(false);
   copied = signal<boolean>(false);
   provisionedKey = signal<ApiKeyCreatedResponse | null>(null);
+  selectedExampleKey = signal<string>('');
 
   // STEP 1 Form State
   keyName = '';
@@ -1415,6 +1532,10 @@ export class SubscribePageComponent implements OnInit {
     this.marketplaceService.getServiceById(serviceId).subscribe({
       next: (item) => {
         this.service.set(item);
+        const tabs = this.operationExampleTabs();
+        if (tabs.length > 0) {
+          this.selectedExampleKey.set(tabs[0].key);
+        }
         if (item.declaredEndpoints && item.declaredEndpoints.length > 0) {
           this.endpointOptions = item.declaredEndpoints.map((ep) => {
             const rawMethods = ep.methods && ep.methods.length > 0 ? ep.methods : ['POST'];
@@ -1451,6 +1572,56 @@ export class SubscribePageComponent implements OnInit {
         this.loadingService.set(false);
       },
     });
+  }
+
+  operationExampleTabs(): { key: string; endpoint: string; method: string }[] {
+    const svc = this.service();
+    if (!svc?.declaredEndpoints) return [];
+    const out: { key: string; endpoint: string; method: string }[] = [];
+    for (const ep of svc.declaredEndpoints) {
+      for (const m of (ep.methods || [])) {
+        const method = m.toUpperCase();
+        out.push({ key: `${ep.endpoint}::${method}`, endpoint: ep.endpoint, method });
+      }
+    }
+    return out;
+  }
+
+  hasAnyExamples(): boolean {
+    const svc = this.service();
+    if (!svc) return false;
+    if (svc.samplePayload || svc.sampleResponse || svc.sampleErrorResponse) return true;
+    for (const ep of svc.declaredEndpoints || []) {
+      if (!ep.operationConfigs) continue;
+      for (const cfg of Object.values(ep.operationConfigs)) {
+        if (cfg.samplePayload || cfg.sampleResponse || cfg.sampleErrorResponse) return true;
+      }
+    }
+    return false;
+  }
+
+  activeExample(): {
+    samplePayload?: string;
+    sampleResponse?: string;
+    successStatusCode?: number;
+    sampleErrorResponse?: string;
+    errorStatusCode?: number;
+  } {
+    const svc = this.service();
+    if (!svc) return {};
+    const key = this.selectedExampleKey();
+    const [endpoint, method] = key.split('::');
+    const ep = (svc.declaredEndpoints || []).find((e) => e.endpoint === endpoint);
+    const opCfg = ep?.operationConfigs?.[method];
+    const isReadOrDelete = method === 'GET' || method === 'DELETE';
+
+    return {
+      samplePayload: opCfg?.samplePayload || (isReadOrDelete ? undefined : svc.samplePayload),
+      sampleResponse: opCfg?.sampleResponse || svc.sampleResponse,
+      successStatusCode: opCfg?.successStatusCode ?? (method === 'POST' ? 201 : 200),
+      sampleErrorResponse: opCfg?.sampleErrorResponse || svc.sampleErrorResponse,
+      errorStatusCode: opCfg?.errorStatusCode ?? svc.sampleErrorStatusCode ?? 400,
+    };
   }
 
   isScopeAllowedByProvider(scope: string): boolean {

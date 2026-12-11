@@ -11,7 +11,12 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MarketplaceService } from '../../../core/services/marketplace.service';
-import { DeclaredEndpointPermission, ServiceInvocationResponse, ServiceListing } from '../../../core/models/marketplace.model';
+import {
+  DeclaredEndpointPermission,
+  EndpointOperationConfig,
+  ServiceInvocationResponse,
+  ServiceListing,
+} from '../../../core/models/marketplace.model';
 
 @Component({
   selector: 'kf-playground',
@@ -63,7 +68,7 @@ import { DeclaredEndpointPermission, ServiceInvocationResponse, ServiceListing }
               <mat-select [(ngModel)]="selectedServiceId" (selectionChange)="onServiceChange()">
                 @for (svc of services(); track svc.id) {
                   <mat-option [value]="svc.id">
-                    {{ svc.name }} ({{ svc.category }})
+                    {{ svc.name }} ({{ svc.category }}){{ svc.status === 'DEPRECATED' ? ' — Deprecated' : '' }}
                   </mat-option>
                 }
               </mat-select>
@@ -71,7 +76,7 @@ import { DeclaredEndpointPermission, ServiceInvocationResponse, ServiceListing }
 
             <mat-form-field appearance="outline" class="kf-method-field">
               <mat-label>Method</mat-label>
-              <mat-select [(ngModel)]="selectedMethod">
+              <mat-select [(ngModel)]="selectedMethod" (selectionChange)="onMethodChange()">
                 <mat-option value="POST">POST</mat-option>
                 <mat-option value="GET">GET</mat-option>
                 <mat-option value="PUT">PUT</mat-option>
@@ -132,6 +137,42 @@ import { DeclaredEndpointPermission, ServiceInvocationResponse, ServiceListing }
               class="kf-code-font"
             ></textarea>
           </mat-form-field>
+
+          @if (activeOperationExample().samplePayload || activeOperationExample().sampleResponse || activeOperationExample().sampleErrorResponse) {
+            <div class="kf-docs-examples">
+              <button type="button" class="kf-docs-toggle" (click)="showSampleDocs.set(!showSampleDocs())">
+                <mat-icon>{{ showSampleDocs() ? 'expand_less' : 'expand_more' }}</mat-icon>
+                <span>Provider Documentation Examples for {{ selectedMethod }} {{ selectedEndpoint }}</span>
+              </button>
+
+              @if (showSampleDocs()) {
+                <div class="kf-docs-grid">
+                  @if (activeOperationExample().samplePayload) {
+                    <div class="kf-doc-card">
+                      <div class="kf-doc-card__head">Sample Request Payload (Provider Docs)</div>
+                      <pre class="kf-doc-pre"><code>{{ activeOperationExample().samplePayload }}</code></pre>
+                    </div>
+                  }
+                  @if (activeOperationExample().sampleResponse) {
+                    <div class="kf-doc-card">
+                      <div class="kf-doc-card__head kf-doc-head--ok">
+                        Sample Success Response (HTTP {{ activeOperationExample().successStatusCode || 200 }} — Provider Docs)
+                      </div>
+                      <pre class="kf-doc-pre"><code>{{ activeOperationExample().sampleResponse }}</code></pre>
+                    </div>
+                  }
+                  @if (activeOperationExample().sampleErrorResponse) {
+                    <div class="kf-doc-card">
+                      <div class="kf-doc-card__head kf-doc-head--err">
+                        Sample Error Response (HTTP {{ activeOperationExample().errorStatusCode || 400 }} — Provider Docs)
+                      </div>
+                      <pre class="kf-doc-pre"><code>{{ activeOperationExample().sampleErrorResponse }}</code></pre>
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          }
         </mat-card>
 
         <!-- Bottom Integrated Terminal Output -->
@@ -144,6 +185,11 @@ import { DeclaredEndpointPermission, ServiceInvocationResponse, ServiceListing }
                 <span class="kf-term-badge" [class.kf-term-badge--ok]="isSuccessStatus(response()?.statusCode)" [class.kf-term-badge--err]="isErrorStatus(response()?.statusCode)">
                   {{ getStatusLabel(response()?.statusCode) }}
                 </span>
+                @if (isErrorStatus(response()?.statusCode)) {
+                  <span class="kf-term-badge kf-term-badge--err">GATEWAY POLICY BLOCK (KeyForge)</span>
+                } @else {
+                  <span class="kf-term-badge">SIMULATED GATEWAY</span>
+                }
                 <span class="kf-term-meta">{{ response()?.latencyMs }} ms</span>
                 @if (response()?.metrics?.['tokensUsed']) {
                   <span class="kf-term-meta">{{ response()?.metrics?.['tokensUsed'] }} tokens</span>
@@ -467,6 +513,73 @@ import { DeclaredEndpointPermission, ServiceInvocationResponse, ServiceListing }
       white-space: pre-wrap;
       word-break: break-word;
     }
+
+    .kf-docs-examples {
+      margin-top: 8px;
+      border-top: 1px solid #f4f4f5;
+      padding-top: 10px;
+    }
+
+    .kf-docs-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: none;
+      border: none;
+      padding: 0;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: #3f3f46;
+      cursor: pointer;
+    }
+
+    .kf-docs-toggle mat-icon {
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+    }
+
+    .kf-docs-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+      margin-top: 10px;
+    }
+
+    .kf-doc-card {
+      border: 1px solid #e4e4e7;
+      border-radius: 6px;
+      background: #fafafa;
+      overflow: hidden;
+    }
+
+    .kf-doc-card__head {
+      padding: 6px 10px;
+      font-size: 11.5px;
+      font-weight: 600;
+      border-bottom: 1px solid #e4e4e7;
+    }
+
+    .kf-doc-head--ok {
+      color: #166534;
+      background: #f0fdf4;
+    }
+
+    .kf-doc-head--err {
+      color: #991b1b;
+      background: #fef2f2;
+    }
+
+    .kf-doc-pre {
+      margin: 0;
+      padding: 10px;
+      font-size: 11.5px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 180px;
+      overflow-y: auto;
+    }
   `],
 })
 export class PlaygroundComponent implements OnInit {
@@ -478,6 +591,7 @@ export class PlaygroundComponent implements OnInit {
   currentService = signal<ServiceListing | null>(null);
   response = signal<ServiceInvocationResponse | null>(null);
   loading = signal(false);
+  showSampleDocs = signal(false);
 
   selectedServiceId: string | null = null;
   selectedEndpoint = '/chat/completions';
@@ -491,7 +605,7 @@ export class PlaygroundComponent implements OnInit {
       this.apiKey = queryKey;
     }
 
-    this.marketplaceService.listServices().subscribe({
+    this.marketplaceService.getPlayableServices().subscribe({
       next: (data) => {
         this.services.set(data);
         const queryId = this.route.snapshot.queryParamMap.get('serviceId');
@@ -528,7 +642,12 @@ export class PlaygroundComponent implements OnInit {
       this.selectRoute(found);
     } else {
       this.selectedEndpoint = endpointPath;
+      this.applyMethodPayload();
     }
+  }
+
+  onMethodChange(): void {
+    this.applyMethodPayload();
   }
 
   selectRoute(ep: DeclaredEndpointPermission): void {
@@ -538,20 +657,65 @@ export class PlaygroundComponent implements OnInit {
     } else {
       this.selectedMethod = 'POST';
     }
+    this.applyMethodPayload();
+  }
 
-    if (ep.endpoint.includes('embeddings')) {
-      this.payloadText = JSON.stringify({ input: 'Sample text to generate vector embeddings' }, null, 2);
-    } else if (ep.endpoint.includes('models')) {
+  private applyMethodPayload(): void {
+    const opCfg = this.getOperationConfigFor(this.selectedEndpoint, this.selectedMethod);
+    const upperMethod = (this.selectedMethod || 'POST').toUpperCase();
+
+    if (opCfg?.samplePayload && opCfg.samplePayload.trim()) {
+      this.payloadText = opCfg.samplePayload;
+      return;
+    }
+
+    if (upperMethod === 'GET' || upperMethod === 'DELETE') {
       this.payloadText = '';
-      this.selectedMethod = 'GET';
-    } else if (ep.endpoint.includes('chat') || ep.endpoint.includes('completions') || ep.endpoint.includes('messages')) {
+      return;
+    }
+
+    const customSample = this.currentService()?.samplePayload?.trim();
+    if (customSample) {
+      this.payloadText = customSample;
+    } else if (this.selectedEndpoint.includes('embeddings')) {
+      this.payloadText = JSON.stringify({ input: 'Sample text to generate vector embeddings' }, null, 2);
+    } else if (this.selectedEndpoint.includes('chat') || this.selectedEndpoint.includes('completions') || this.selectedEndpoint.includes('messages')) {
       this.payloadText = JSON.stringify({
         model: this.currentService()?.name || 'mistral-7b',
         messages: [{ role: 'user', content: 'Hello world' }]
       }, null, 2);
     } else {
-      this.payloadText = this.currentService()?.samplePayload || '{\n  "prompt": "Hello world"\n}';
+      this.payloadText = '{\n  "prompt": "Hello world"\n}';
     }
+  }
+
+  private getOperationConfigFor(endpointPath: string, method: string): EndpointOperationConfig | undefined {
+    const svc = this.currentService();
+    if (!svc?.declaredEndpoints) return undefined;
+    const ep = svc.declaredEndpoints.find((e) => e.endpoint.toLowerCase() === (endpointPath || '').toLowerCase());
+    return ep?.operationConfigs?.[(method || '').toUpperCase()];
+  }
+
+  activeOperationExample(): {
+    samplePayload?: string;
+    sampleResponse?: string;
+    successStatusCode?: number;
+    sampleErrorResponse?: string;
+    errorStatusCode?: number;
+  } {
+    const svc = this.currentService();
+    if (!svc) return {};
+    const opCfg = this.getOperationConfigFor(this.selectedEndpoint, this.selectedMethod);
+    const upperMethod = (this.selectedMethod || 'POST').toUpperCase();
+    const isReadOrDelete = upperMethod === 'GET' || upperMethod === 'DELETE';
+
+    return {
+      samplePayload: opCfg?.samplePayload || (isReadOrDelete ? undefined : svc.samplePayload),
+      sampleResponse: opCfg?.sampleResponse || svc.sampleResponse,
+      successStatusCode: opCfg?.successStatusCode ?? (upperMethod === 'POST' ? 201 : 200),
+      sampleErrorResponse: opCfg?.sampleErrorResponse || svc.sampleErrorResponse,
+      errorStatusCode: opCfg?.errorStatusCode ?? svc.sampleErrorStatusCode ?? 400,
+    };
   }
 
   onServiceChange(): void {
@@ -651,6 +815,8 @@ export class PlaygroundComponent implements OnInit {
     switch (code) {
       case 200: return '200 OK';
       case 201: return '201 Created';
+      case 202: return '202 Accepted';
+      case 204: return '204 No Content';
       case 400: return '400 Bad Request';
       case 401: return '401 Unauthorized';
       case 403: return '403 Forbidden';

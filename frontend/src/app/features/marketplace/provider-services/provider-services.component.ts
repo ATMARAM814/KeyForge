@@ -110,8 +110,17 @@ import { formatServicePricingLabel } from '../../../shared/utils/format.utils';
                 <td mat-cell *matCellDef="let s">
                   <div class="kf-table-name">{{ s.name }}</div>
                   <div class="kf-cat-row">
+                    <span class="kf-lifecycle-badge"
+                          [class.kf-lifecycle--pub]="(s.status || 'PUBLISHED') === 'PUBLISHED'"
+                          [class.kf-lifecycle--draft]="s.status === 'DRAFT'"
+                          [class.kf-lifecycle--dep]="s.status === 'DEPRECATED'">
+                      {{ s.status || 'PUBLISHED' }}
+                    </span>
                     <span class="kf-cat-badge">{{ s.category }}</span>
                     <span class="kf-tier-badge">{{ formatPricingLabel(s) }}</span>
+                    @if (s.upstreamAuthType && s.upstreamAuthType !== 'NONE') {
+                      <span class="kf-tier-badge">{{ s.upstreamAuthType === 'API_KEY' ? 'Auth: API Key' : 'Auth: Bearer' }}</span>
+                    }
                   </div>
                 </td>
               </ng-container>
@@ -155,9 +164,23 @@ import { formatServicePricingLabel } from '../../../shared/utils/format.utils';
               <ng-container matColumnDef="actions">
                 <th mat-header-cell *matHeaderCellDef>Actions</th>
                 <td mat-cell *matCellDef="let s">
-                  <button mat-icon-button color="warn" (click)="deleteService(s)" title="Delete Service">
-                    <mat-icon>delete_outline</mat-icon>
-                  </button>
+                  <div class="kf-row-actions">
+                    <button mat-stroked-button class="kf-row-btn" (click)="editService(s)" title="Edit Service">
+                      Edit
+                    </button>
+                    @if (s.status === 'DRAFT' || s.status === 'DEPRECATED') {
+                      <button mat-flat-button color="primary" class="kf-row-btn" (click)="changeServiceStatus(s, 'PUBLISHED')">
+                        Publish
+                      </button>
+                    } @else {
+                      <button mat-stroked-button class="kf-row-btn kf-row-btn--warn" (click)="changeServiceStatus(s, 'DEPRECATED')">
+                        Deprecate
+                      </button>
+                    }
+                    <button mat-icon-button color="warn" (click)="deleteService(s)" title="Delete Service">
+                      <mat-icon>delete_outline</mat-icon>
+                    </button>
+                  </div>
                 </td>
               </ng-container>
 
@@ -662,6 +685,51 @@ import { formatServicePricingLabel } from '../../../shared/utils/format.utils';
       color: #94a3b8;
       margin-bottom: 12px;
     }
+
+    .kf-lifecycle-badge {
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 4px;
+      letter-spacing: 0.03em;
+    }
+
+    .kf-lifecycle--pub {
+      background: #f0fdf4;
+      color: #166534;
+      border: 1px solid #bbf7d0;
+    }
+
+    .kf-lifecycle--draft {
+      background: #f4f4f5;
+      color: #3f3f46;
+      border: 1px solid #e4e4e7;
+    }
+
+    .kf-lifecycle--dep {
+      background: #fffbeb;
+      color: #92400e;
+      border: 1px solid #fde68a;
+    }
+
+    .kf-row-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .kf-row-btn {
+      height: 30px !important;
+      font-size: 12px !important;
+      padding: 0 10px !important;
+      min-width: auto !important;
+    }
+
+    .kf-row-btn--warn {
+      color: #92400e !important;
+      border-color: #fde68a !important;
+    }
   `],
 })
 export class ProviderServicesComponent implements OnInit {
@@ -748,12 +816,41 @@ export class ProviderServicesComponent implements OnInit {
 
   openPublishDialog(): void {
     const ref = this.dialog.open(PublishServiceDialogComponent, {
-      width: '640px',
+      width: '700px',
+      maxWidth: '95vw',
     });
     ref.afterClosed().subscribe((created) => {
       if (created) {
         this.loadMyServices();
       }
+    });
+  }
+
+  editService(service: ServiceListing): void {
+    const ref = this.dialog.open(PublishServiceDialogComponent, {
+      width: '700px',
+      maxWidth: '95vw',
+      data: { service },
+    });
+    ref.afterClosed().subscribe((updated) => {
+      if (updated) {
+        this.loadMyServices();
+      }
+    });
+  }
+
+  changeServiceStatus(service: ServiceListing, status: 'DRAFT' | 'PUBLISHED' | 'DEPRECATED'): void {
+    if (status === 'DEPRECATED' && !confirm(`Deprecate '${service.name}'? It will be hidden from new consumers while existing keys keep working.`)) {
+      return;
+    }
+    this.marketplaceService.updateServiceStatus(service.id, status).subscribe({
+      next: () => {
+        this.snackBar.open(`Service '${service.name}' updated to ${status}.`, 'Dismiss', { duration: 3000 });
+        this.loadMyServices();
+      },
+      error: (err) => {
+        this.snackBar.open(err.error?.message || 'Failed to update service status', 'Dismiss', { duration: 3500 });
+      },
     });
   }
 

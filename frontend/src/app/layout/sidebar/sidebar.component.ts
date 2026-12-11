@@ -1,17 +1,19 @@
 import { Component, inject } from '@angular/core';
-import { RouterLink, RouterLinkActive } from '@angular/router';
+import { Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { MatListModule } from '@angular/material/list';
 import { MatIconModule } from '@angular/material/icon';
 import { MatDividerModule } from '@angular/material/divider';
 import { SessionStateService } from '../../core/state/session-state.service';
 import { UserModeService } from '../../core/services/user-mode.service';
+import { AuthService } from '../../core/services/auth.service';
 
 @Component({
   selector: 'kf-sidebar',
   standalone: true,
   imports: [RouterLink, RouterLinkActive, MatListModule, MatIconModule, MatDividerModule],
   template: `
-    <mat-nav-list class="kf-sidebar">
+    <div class="kf-sidebar-shell">
+      <mat-nav-list class="kf-sidebar">
       <div class="kf-sidebar-header">
         @if (userModeService.isDeveloper()) {
           <span class="kf-role-label">Developer</span>
@@ -73,11 +75,34 @@ import { UserModeService } from '../../core/services/user-mode.service';
           <span matListItemTitle>Admin</span>
         </a>
       }
-    </mat-nav-list>
+      </mat-nav-list>
+
+      <div class="kf-sidebar-footer">
+        <button type="button" class="kf-logout-btn" (click)="logout()">
+          <mat-icon>logout</mat-icon>
+          <span>Log out</span>
+        </button>
+      </div>
+    </div>
   `,
   styles: [`
+    :host {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+    }
+
+    .kf-sidebar-shell {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      height: 100%;
+    }
+
     .kf-sidebar {
       padding: 12px 8px;
+      flex: 1;
+      overflow-y: auto;
     }
 
     .kf-sidebar-header {
@@ -128,9 +153,50 @@ import { UserModeService } from '../../core/services/user-mode.service';
       color: #18181b !important;
       font-weight: 600;
     }
+
+    .kf-sidebar-footer {
+      padding: 12px 10px 14px 10px;
+      border-top: 1px solid #f4f4f5;
+      background: #ffffff;
+    }
+
+    .kf-logout-btn {
+      width: 100%;
+      height: 38px;
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: #ffffff;
+      border: 1px solid #e4e4e7;
+      border-radius: 6px;
+      font-size: 13.5px;
+      font-weight: 500;
+      color: #b91c1c;
+      cursor: pointer;
+    }
+
+    .kf-logout-btn:hover {
+      background: #fef2f2;
+      border-color: #fecaca;
+    }
+
+    .kf-logout-btn mat-icon {
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+      color: #dc2626;
+    }
   `],
 })
 export class SidebarComponent {
   protected readonly sessionState = inject(SessionStateService);
   protected readonly userModeService = inject(UserModeService);
+  private readonly authService = inject(AuthService);
+  private readonly router = inject(Router);
+
+  logout(): void {
+    this.authService.logout();
+    this.router.navigate(['/login']);
+  }
 }

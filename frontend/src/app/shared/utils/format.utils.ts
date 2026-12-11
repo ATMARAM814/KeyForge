@@ -18,6 +18,17 @@ export function httpUrlValidator(control: AbstractControl): ValidationErrors | n
   }
 }
 
+export function optionalJsonValidator(control: AbstractControl): ValidationErrors | null {
+  const raw = (control.value ?? '').toString().trim();
+  if (!raw) return null;
+  try {
+    JSON.parse(raw);
+    return null;
+  } catch {
+    return { invalidJson: true };
+  }
+}
+
 export function formatServicePricingLabel(service: {
   pricingTier?: string;
   billingUnit?: string;

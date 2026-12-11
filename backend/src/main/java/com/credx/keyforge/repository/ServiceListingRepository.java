@@ -2,6 +2,7 @@ package com.credx.keyforge.repository;
 
 import com.credx.keyforge.entity.ServiceCategory;
 import com.credx.keyforge.entity.ServiceListing;
+import com.credx.keyforge.entity.ServiceStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -15,41 +16,26 @@ public interface ServiceListingRepository extends JpaRepository<ServiceListing, 
 
     List<ServiceListing> findByProviderUserIdOrderByCreatedAtDesc(String providerUserId);
 
-    List<ServiceListing> findAllByIsActiveTrueOrderByCreatedAtDesc();
+    List<ServiceListing> findByStatusOrderByCreatedAtDesc(ServiceStatus status);
 
-    List<ServiceListing> findByIsActiveTrueOrderByCreatedAtDesc();
+    List<ServiceListing> findByCategoryAndStatusOrderByCreatedAtDesc(ServiceCategory category, ServiceStatus status);
 
-    List<ServiceListing> findAllByIsActiveTrueAndCategoryOrderByCreatedAtDesc(ServiceCategory category);
-
-    List<ServiceListing> findByCategoryAndIsActiveTrue(ServiceCategory category);
-
-    @Query("SELECT s FROM ServiceListing s WHERE s.isActive = true " +
+    @Query("SELECT s FROM ServiceListing s WHERE s.status = :status " +
            "AND (LOWER(s.name) LIKE LOWER(CONCAT('%', :search, '%')) " +
            "     OR LOWER(s.description) LIKE LOWER(CONCAT('%', :search, '%')) " +
            "     OR LOWER(s.providerName) LIKE LOWER(CONCAT('%', :search, '%'))) " +
            "ORDER BY s.createdAt DESC")
-    List<ServiceListing> searchByKeyword(@Param("search") String search);
+    List<ServiceListing> searchByStatus(@Param("status") ServiceStatus status, @Param("search") String search);
 
-    @Query("SELECT s FROM ServiceListing s WHERE s.isActive = true " +
-           "AND (LOWER(s.name) LIKE LOWER(CONCAT('%', :search, '%')) " +
-           "     OR LOWER(s.description) LIKE LOWER(CONCAT('%', :search, '%')) " +
-           "     OR LOWER(s.providerName) LIKE LOWER(CONCAT('%', :search, '%'))) " +
-           "ORDER BY s.createdAt DESC")
-    List<ServiceListing> search(@Param("search") String search);
-
-    @Query("SELECT s FROM ServiceListing s WHERE s.isActive = true " +
+    @Query("SELECT s FROM ServiceListing s WHERE s.status = :status " +
            "AND s.category = :category " +
            "AND (LOWER(s.name) LIKE LOWER(CONCAT('%', :search, '%')) " +
            "     OR LOWER(s.description) LIKE LOWER(CONCAT('%', :search, '%')) " +
            "     OR LOWER(s.providerName) LIKE LOWER(CONCAT('%', :search, '%'))) " +
            "ORDER BY s.createdAt DESC")
-    List<ServiceListing> searchByCategoryAndKeyword(@Param("category") ServiceCategory category, @Param("search") String search);
-
-    @Query("SELECT s FROM ServiceListing s WHERE s.isActive = true " +
-           "AND s.category = :category " +
-           "AND (LOWER(s.name) LIKE LOWER(CONCAT('%', :search, '%')) " +
-           "     OR LOWER(s.description) LIKE LOWER(CONCAT('%', :search, '%')) " +
-           "     OR LOWER(s.providerName) LIKE LOWER(CONCAT('%', :search, '%'))) " +
-           "ORDER BY s.createdAt DESC")
-    List<ServiceListing> findByCategoryAndSearch(@Param("category") ServiceCategory category, @Param("search") String search);
+    List<ServiceListing> findByCategoryAndStatusAndSearch(
+            @Param("category") ServiceCategory category,
+            @Param("status") ServiceStatus status,
+            @Param("search") String search
+    );
 }

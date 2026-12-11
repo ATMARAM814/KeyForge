@@ -4,6 +4,7 @@ import com.credx.keyforge.dto.apikey.ApiKeyCreatedResponse;
 import com.credx.keyforge.dto.apikey.ApiKeyResponse;
 import com.credx.keyforge.dto.marketplace.CreateServiceListingRequest;
 import com.credx.keyforge.dto.marketplace.DeclaredEndpointPermission;
+import com.credx.keyforge.dto.marketplace.EndpointOperationConfig;
 import com.credx.keyforge.dto.marketplace.ServiceInvocationRequest;
 import com.credx.keyforge.dto.marketplace.ServiceInvocationResponse;
 import com.credx.keyforge.dto.marketplace.ServiceListingResponse;
@@ -43,6 +44,7 @@ public class ServiceListingService {
     private final GatewayEnforcementService gatewayEnforcementService;
     private final UsageLoggingService usageLoggingService;
     private final AuditLogRepository auditLogRepository;
+    private final CredentialEncryptionService credentialEncryptionService;
     private final ObjectMapper objectMapper;
 
     @Transactional(readOnly = true)
@@ -51,28 +53,74 @@ public class ServiceListingService {
         boolean hasSearch = (search != null && !search.trim().isBlank());
 
         if (hasCategory && hasSearch) {
-            return serviceRepository.findByCategoryAndSearch(category, search.trim()).stream()
+            return serviceRepository.findByCategoryAndStatusAndSearch(category, ServiceStatus.PUBLISHED, search.trim()).stream()
                     .map(ServiceListingResponse::from)
                     .toList();
         } else if (hasCategory) {
-            return serviceRepository.findByCategoryAndIsActiveTrue(category).stream()
+            return serviceRepository.findByCategoryAndStatusOrderByCreatedAtDesc(category, ServiceStatus.PUBLISHED).stream()
                     .map(ServiceListingResponse::from)
                     .toList();
         } else if (hasSearch) {
-            return serviceRepository.search(search.trim()).stream()
+            return serviceRepository.searchByStatus(ServiceStatus.PUBLISHED, search.trim()).stream()
                     .map(ServiceListingResponse::from)
                     .toList();
         } else {
-            return serviceRepository.findByIsActiveTrueOrderByCreatedAtDesc().stream()
+            return serviceRepository.findByStatusOrderByCreatedAtDesc(ServiceStatus.PUBLISHED).stream()
                     .map(ServiceListingResponse::from)
                     .toList();
         }
     }
 
     @Transactional(readOnly = true)
+    public List<ServiceListingResponse> getPlayableServices() {
+        Map<String, ServiceListing> playable = new LinkedHashMap<>();
+        for (ServiceListing pub : serviceRepository.findByStatusOrderByCreatedAtDesc(ServiceStatus.PUBLISHED)) {
+            playable.put(pub.getId(), pub);
+        }
+        Optional<AuthenticatedUser> optUser = currentUserProvider.getOptional();
+        if (optUser.isPresent()) {
+            AuthenticatedUser current = optUser.get();
+            for (ApiKey key : apiKeyRepository.findAllByUserId(current.getUserId())) {
+                ServiceListing svc = key.getServiceListing();
+                if (svc != null && svc.getStatus() != ServiceStatus.DRAFT) {
+                    playable.putIfAbsent(svc.getId(), svc);
+                }
+            }
+            if (current.getRole() == Role.PROVIDER || current.getRole() == Role.ADMIN) {
+                for (ServiceListing owned : serviceRepository.findByProviderUserIdOrderByCreatedAtDesc(current.getUserId())) {
+                    if (owned.getStatus() != ServiceStatus.DRAFT) {
+                        playable.putIfAbsent(owned.getId(), owned);
+                    }
+                }
+            }
+        }
+        return playable.values().stream()
+                .map(ServiceListingResponse::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
     public ServiceListingResponse getServiceById(String id) {
         ServiceListing service = serviceRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Service listing not found: " + id));
+
+        ServiceStatus status = service.getStatus();
+        if (status == ServiceStatus.DRAFT) {
+            AuthenticatedUser current = currentUserProvider.getOptional()
+                    .orElseThrow(() -> new ForbiddenOperationException("Draft service listings are only visible to the owning provider"));
+            if (!current.getUserId().equals(service.getProviderUserId()) && current.getRole() != Role.ADMIN) {
+                throw new ForbiddenOperationException("Draft service listings are only visible to the owning provider");
+            }
+        } else if (status == ServiceStatus.DEPRECATED) {
+            AuthenticatedUser current = currentUserProvider.getOptional()
+                    .orElseThrow(() -> new ForbiddenOperationException("This service is deprecated and hidden from new consumers"));
+            boolean isOwnerOrAdmin = current.getUserId().equals(service.getProviderUserId()) || current.getRole() == Role.ADMIN;
+            boolean hasExistingKey = apiKeyRepository.findAllByUserId(current.getUserId()).stream()
+                    .anyMatch(k -> k.getServiceListing() != null && k.getServiceListing().getId().equals(service.getId()));
+            if (!isOwnerOrAdmin && !hasExistingKey) {
+                throw new ForbiddenOperationException("This service is deprecated and unavailable to new consumers");
+            }
+        }
         return ServiceListingResponse.from(service);
     }
 
@@ -98,6 +146,12 @@ public class ServiceListingService {
 
         String trimmedEndpointUrl = request.endpointUrl().trim();
         validateEndpointUrl(trimmedEndpointUrl);
+        String cleanHealthPath = normalizeHealthCheckPath(request.healthCheckPath());
+
+        validateOptionalJson(request.samplePayload(), "Sample Request Payload");
+        validateOptionalJson(request.sampleResponse(), "Sample Success Response");
+        validateOptionalJson(request.sampleErrorResponse(), "Sample Error Response");
+        Integer errorCode = normalizeSampleErrorStatusCode(request.sampleErrorStatusCode(), request.sampleErrorResponse());
 
         String pricingTier = request.pricingTier() != null && !request.pricingTier().isBlank()
                 ? request.pricingTier().trim()
@@ -113,6 +167,14 @@ public class ServiceListingService {
                     : "PER_REQUEST";
             pricePerUnitUsd = request.pricePerUnitUsd();
         }
+
+        UpstreamAuthType authType = request.upstreamAuthType() != null ? request.upstreamAuthType() : UpstreamAuthType.NONE;
+        String headerName = resolveHeaderName(authType, request.upstreamHeaderName());
+        String encryptedSecret = encryptNewSecret(authType, request.upstreamSecret(), null);
+
+        ServiceStatus targetStatus = (request.status() == ServiceStatus.DRAFT)
+                ? ServiceStatus.DRAFT
+                : ServiceStatus.PUBLISHED;
 
         String baseSlug = request.name().toLowerCase().replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
         String slug = baseSlug + "-" + UUID.randomUUID().toString().substring(0, 6);
@@ -134,14 +196,22 @@ public class ServiceListingService {
                 .providerName(user.getFullName() != null && !user.getFullName().isBlank() ? user.getFullName() : user.getEmail())
                 .providerUserId(user.getId())
                 .endpointUrl(trimmedEndpointUrl)
+                .healthCheckPath(cleanHealthPath)
                 .documentation(request.documentation())
-                .samplePayload(request.samplePayload())
-                .sampleResponse(request.sampleResponse())
+                .samplePayload(trimToNull(request.samplePayload()))
+                .sampleResponse(trimToNull(request.sampleResponse()))
+                .sampleErrorResponse(trimToNull(request.sampleErrorResponse()))
+                .sampleErrorStatusCode(errorCode)
                 .rateLimitPerMinute(defRateLimit)
                 .pricingTier(pricingTier)
                 .billingUnit(billingUnit)
                 .pricePerUnitUsd(pricePerUnitUsd)
-                .isActive(true)
+                .upstreamAuthType(authType)
+                .upstreamHeaderName(headerName)
+                .upstreamSecretEncrypted(encryptedSecret)
+                .status(targetStatus)
+                .isActive(targetStatus == ServiceStatus.PUBLISHED)
+                .isSandbox(Boolean.TRUE.equals(request.isSandbox()))
                 .maxExpiryDays(request.maxExpiryDays() != null ? request.maxExpiryDays() : 365)
                 .allowNeverExpires(Boolean.TRUE.equals(request.allowNeverExpires()))
                 .requireIpAllowlistForProduction(Boolean.TRUE.equals(request.requireIpAllowlistForProduction()))
@@ -158,10 +228,139 @@ public class ServiceListingService {
                 .organizationId("provider-org")
                 .actorUserId(current.getUserId())
                 .actorEmail(current.getEmail())
-                .action("SERVICE_PUBLISHED")
+                .action(targetStatus == ServiceStatus.DRAFT ? "SERVICE_DRAFT_SAVED" : "SERVICE_PUBLISHED")
                 .targetType("SERVICE")
                 .targetId(listing.getId())
-                .details("Published service: " + listing.getName() + " (" + listing.getCategory() + ")")
+                .details((targetStatus == ServiceStatus.DRAFT ? "Saved draft service: " : "Published service: ")
+                        + listing.getName() + " (" + listing.getCategory() + ")")
+                .build());
+
+        return ServiceListingResponse.from(listing);
+    }
+
+    @Transactional
+    public ServiceListingResponse updateService(String id, CreateServiceListingRequest request) {
+        AuthenticatedUser current = currentUserProvider.get();
+        ServiceListing listing = serviceRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Service listing not found: " + id));
+
+        if (!current.getUserId().equals(listing.getProviderUserId()) && current.getRole() != Role.ADMIN) {
+            throw new ForbiddenOperationException("You are not authorized to edit this service listing");
+        }
+
+        String trimmedEndpointUrl = request.endpointUrl().trim();
+        validateEndpointUrl(trimmedEndpointUrl);
+        String cleanHealthPath = normalizeHealthCheckPath(request.healthCheckPath());
+
+        validateOptionalJson(request.samplePayload(), "Sample Request Payload");
+        validateOptionalJson(request.sampleResponse(), "Sample Success Response");
+        validateOptionalJson(request.sampleErrorResponse(), "Sample Error Response");
+        Integer errorCode = normalizeSampleErrorStatusCode(request.sampleErrorStatusCode(), request.sampleErrorResponse());
+
+        String pricingTier = request.pricingTier() != null && !request.pricingTier().isBlank()
+                ? request.pricingTier().trim()
+                : "Free / Community";
+        String billingUnit = null;
+        Double pricePerUnitUsd = null;
+        if (!pricingTier.equalsIgnoreCase("Free / Community")) {
+            if (request.pricePerUnitUsd() == null || request.pricePerUnitUsd() <= 0) {
+                throw new BadRequestException("A positive USD price is required for paid pricing tiers.");
+            }
+            billingUnit = (request.billingUnit() != null && !request.billingUnit().isBlank())
+                    ? request.billingUnit().trim()
+                    : "PER_REQUEST";
+            pricePerUnitUsd = request.pricePerUnitUsd();
+        }
+
+        UpstreamAuthType authType = request.upstreamAuthType() != null ? request.upstreamAuthType() : UpstreamAuthType.NONE;
+        String headerName = resolveHeaderName(authType, request.upstreamHeaderName());
+        String encryptedSecret = encryptNewSecret(authType, request.upstreamSecret(), listing.getUpstreamSecretEncrypted());
+
+        int defRateLimit = request.defaultRateLimit() != null && request.defaultRateLimit() > 0
+                ? request.defaultRateLimit()
+                : (request.rateLimitPerMinute() != null ? request.rateLimitPerMinute() : listing.getRateLimitPerMinute());
+        int maxRateLimit = request.maxRateLimit() != null && request.maxRateLimit() > 0
+                ? request.maxRateLimit()
+                : Math.max(defRateLimit * 5, listing.getMaxRateLimit());
+
+        String declaredEndpointsJson = normalizeEndpoints(request.declaredEndpoints(), request.category(), trimmedEndpointUrl);
+
+        listing.setName(request.name().trim());
+        listing.setCategory(request.category());
+        listing.setDescription(request.description().trim());
+        listing.setEndpointUrl(trimmedEndpointUrl);
+        listing.setHealthCheckPath(cleanHealthPath);
+        listing.setDocumentation(request.documentation());
+        listing.setSamplePayload(trimToNull(request.samplePayload()));
+        listing.setSampleResponse(trimToNull(request.sampleResponse()));
+        listing.setSampleErrorResponse(trimToNull(request.sampleErrorResponse()));
+        listing.setSampleErrorStatusCode(errorCode);
+        listing.setRateLimitPerMinute(defRateLimit);
+        listing.setDefaultRateLimit(defRateLimit);
+        listing.setMaxRateLimit(maxRateLimit);
+        listing.setPricingTier(pricingTier);
+        listing.setBillingUnit(billingUnit);
+        listing.setPricePerUnitUsd(pricePerUnitUsd);
+        listing.setMaxExpiryDays(request.maxExpiryDays() != null ? request.maxExpiryDays() : listing.getMaxExpiryDays());
+        listing.setAllowNeverExpires(Boolean.TRUE.equals(request.allowNeverExpires()));
+        listing.setRequireIpAllowlistForProduction(Boolean.TRUE.equals(request.requireIpAllowlistForProduction()));
+        listing.setAllowedScopes(request.allowedScopes());
+        listing.setAllowedModels(request.allowedModels());
+        listing.setDeclaredEndpoints(declaredEndpointsJson);
+        listing.setUpstreamAuthType(authType);
+        listing.setUpstreamHeaderName(headerName);
+        listing.setUpstreamSecretEncrypted(encryptedSecret);
+        listing.setIsSandbox(Boolean.TRUE.equals(request.isSandbox()));
+
+        if (request.status() != null) {
+            listing.setStatus(request.status());
+            listing.setIsActive(request.status() == ServiceStatus.PUBLISHED);
+        }
+
+        listing = serviceRepository.save(listing);
+
+        auditLogRepository.save(AuditLog.builder()
+                .organizationId("provider-org")
+                .actorUserId(current.getUserId())
+                .actorEmail(current.getEmail())
+                .action("SERVICE_UPDATED")
+                .targetType("SERVICE")
+                .targetId(listing.getId())
+                .details("Updated service configuration for: " + listing.getName() + " (status: " + listing.getStatus() + ")")
+                .build());
+
+        return ServiceListingResponse.from(listing);
+    }
+
+    @Transactional
+    public ServiceListingResponse updateServiceStatus(String id, ServiceStatus newStatus) {
+        AuthenticatedUser current = currentUserProvider.get();
+        ServiceListing listing = serviceRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Service listing not found: " + id));
+
+        if (!current.getUserId().equals(listing.getProviderUserId()) && current.getRole() != Role.ADMIN) {
+            throw new ForbiddenOperationException("You are not authorized to change this service listing's status");
+        }
+
+        ServiceStatus previousStatus = listing.getStatus();
+        listing.setStatus(newStatus);
+        listing.setIsActive(newStatus == ServiceStatus.PUBLISHED);
+        listing = serviceRepository.save(listing);
+
+        String action = switch (newStatus) {
+            case PUBLISHED -> "SERVICE_PUBLISHED";
+            case DEPRECATED -> "SERVICE_DEPRECATED";
+            case DRAFT -> "SERVICE_MOVED_TO_DRAFT";
+        };
+
+        auditLogRepository.save(AuditLog.builder()
+                .organizationId("provider-org")
+                .actorUserId(current.getUserId())
+                .actorEmail(current.getEmail())
+                .action(action)
+                .targetType("SERVICE")
+                .targetId(listing.getId())
+                .details("Service '" + listing.getName() + "' status changed from " + previousStatus + " to " + newStatus)
                 .build());
 
         return ServiceListingResponse.from(listing);
@@ -212,6 +411,12 @@ public class ServiceListingService {
         AuthenticatedUser current = currentUserProvider.get();
         ServiceListing service = serviceRepository.findById(serviceId)
                 .orElseThrow(() -> new ResourceNotFoundException("Service listing not found: " + serviceId));
+
+        if (service.getStatus() != ServiceStatus.PUBLISHED) {
+            throw new ForbiddenOperationException(
+                    "New API keys cannot be generated because this service is currently " + service.getStatus() + "."
+            );
+        }
 
         User user = userRepository.findById(current.getUserId()).orElseThrow();
         List<OrganizationMembership> memberships = membershipRepository.findAllByUserIdWithOrganization(current.getUserId());
@@ -477,6 +682,11 @@ public class ServiceListingService {
         ServiceListing service = serviceRepository.findById(serviceId)
                 .orElseThrow(() -> new ResourceNotFoundException("Service listing not found: " + serviceId));
 
+        if (service.getStatus() == ServiceStatus.DRAFT) {
+            throw new GatewayPolicyException(403, "SERVICE_NOT_PUBLISHED",
+                    "This service is currently in DRAFT status and cannot serve API requests.");
+        }
+
         Optional<ApiKey> resolved = validationService.resolveKey(apiKeyHeader);
         if (resolved.isEmpty()) {
             throw new GatewayPolicyException(401, "UNAUTHORIZED", "Invalid or missing X-API-Key. Please subscribe to get a valid key.");
@@ -516,15 +726,20 @@ public class ServiceListingService {
             throw new GatewayPolicyException(enforcement.httpStatus(), enforcement.errorCode(), enforcement.errorMessage());
         }
 
+        EndpointOperationConfig opConfig = resolveOperationConfig(service, targetPath, httpMethod);
+        int responseStatusCode = (opConfig != null && opConfig.successStatusCode() != null)
+                ? opConfig.successStatusCode()
+                : 200;
+
         usageLoggingService.recordUsage(
                 apiKey,
                 targetPath,
                 httpMethod,
-                200,
+                responseStatusCode,
                 latency
         );
 
-        Object responseData = buildSimulatedResponse(service, request != null ? request.payload() : null, httpMethod, targetPath);
+        Object responseData = buildSimulatedResponse(service, opConfig, request != null ? request.payload() : null, httpMethod, targetPath);
 
         Map<String, Object> metrics = Map.of(
                 "tokensUsed", (int) (Math.random() * 120) + 40,
@@ -536,7 +751,7 @@ public class ServiceListingService {
         );
 
         return new ServiceInvocationResponse(
-                200,
+                responseStatusCode,
                 latency,
                 service.getName(),
                 service.getCategory().name(),
@@ -546,7 +761,41 @@ public class ServiceListingService {
         );
     }
 
-    private Object buildSimulatedResponse(ServiceListing service, String inputPayload, String httpMethod, String targetPath) {
+    private EndpointOperationConfig resolveOperationConfig(ServiceListing service, String targetPath, String httpMethod) {
+        if (service == null || targetPath == null || httpMethod == null) {
+            return null;
+        }
+        String cleanMethod = httpMethod.trim().toUpperCase(Locale.ROOT);
+        List<DeclaredEndpointPermission> endpoints = ServiceListingResponse.resolveEffectiveEndpoints(service);
+        for (DeclaredEndpointPermission ep : endpoints) {
+            if (ep.endpoint() != null && ep.endpoint().equalsIgnoreCase(targetPath.trim()) && ep.operationConfigs() != null) {
+                EndpointOperationConfig cfg = ep.operationConfigs().get(cleanMethod);
+                if (cfg != null) {
+                    return cfg;
+                }
+            }
+        }
+        return null;
+    }
+
+    private Object buildSimulatedResponse(ServiceListing service, EndpointOperationConfig opConfig, String inputPayload, String httpMethod, String targetPath) {
+        if (opConfig != null && opConfig.sampleResponse() != null && !opConfig.sampleResponse().isBlank()) {
+            try {
+                return objectMapper.readValue(opConfig.sampleResponse(), Object.class);
+            } catch (Exception ignored) {
+                return Map.of("rawOutput", opConfig.sampleResponse());
+            }
+        }
+
+        if (service.getSampleResponse() != null && !service.getSampleResponse().isBlank()
+                && !(httpMethod != null && "GET".equalsIgnoreCase(httpMethod) && targetPath != null && targetPath.contains("models"))) {
+            try {
+                return objectMapper.readValue(service.getSampleResponse(), Object.class);
+            } catch (Exception ignored) {
+                return Map.of("rawOutput", service.getSampleResponse());
+            }
+        }
+
         if ("GET".equalsIgnoreCase(httpMethod)) {
             if (targetPath != null && targetPath.contains("models")) {
                 return Map.of(
@@ -567,18 +816,8 @@ public class ServiceListingService {
                     "model", service.getName(),
                     "category", service.getCategory().name(),
                     "description", service.getDescription() != null ? service.getDescription() : "Endpoint operational",
-                    "capabilities", List.of("chat_completions", "embeddings", "streaming"),
-                    "supported_methods", List.of("GET", "POST"),
                     "timestamp", Instant.now().toString()
             );
-        }
-
-        if (service.getSampleResponse() != null && !service.getSampleResponse().isBlank()) {
-            try {
-                return objectMapper.readValue(service.getSampleResponse(), new TypeReference<Map<String, Object>>() {});
-            } catch (Exception ignored) {
-                return Map.of("rawOutput", service.getSampleResponse());
-            }
         }
 
         return switch (service.getCategory()) {
@@ -655,12 +894,71 @@ public class ServiceListingService {
         }
     }
 
+    private String normalizeHealthCheckPath(String healthCheckPath) {
+        if (healthCheckPath == null || healthCheckPath.isBlank()) {
+            return null;
+        }
+        String clean = healthCheckPath.trim();
+        if (clean.contains(" ") || clean.startsWith("http://") || clean.startsWith("https://")) {
+            throw new BadRequestException("Health check path must be a relative route path (e.g. /health), not a full URL");
+        }
+        return clean.startsWith("/") ? clean : "/" + clean;
+    }
+
+    private void validateOptionalJson(String rawJson, String fieldLabel) {
+        if (rawJson == null || rawJson.isBlank()) {
+            return;
+        }
+        try {
+            objectMapper.readTree(rawJson.trim());
+        } catch (Exception e) {
+            throw new BadRequestException(fieldLabel + " must contain valid JSON.");
+        }
+    }
+
+    private Integer normalizeSampleErrorStatusCode(Integer statusCode, String sampleErrorResponse) {
+        if (statusCode == null) {
+            return (sampleErrorResponse != null && !sampleErrorResponse.isBlank()) ? 400 : null;
+        }
+        if (statusCode < 400 || statusCode > 599) {
+            throw new BadRequestException("Sample error HTTP status code must be between 400 and 599.");
+        }
+        return statusCode;
+    }
+
+    private String resolveHeaderName(UpstreamAuthType authType, String rawHeaderName) {
+        if (authType != UpstreamAuthType.API_KEY) {
+            return null;
+        }
+        return (rawHeaderName != null && !rawHeaderName.isBlank()) ? rawHeaderName.trim() : "X-API-Key";
+    }
+
+    private String encryptNewSecret(UpstreamAuthType authType, String rawSecret, String existingEncrypted) {
+        if (authType == UpstreamAuthType.NONE) {
+            return null;
+        }
+        if (rawSecret != null && !rawSecret.isBlank()) {
+            return credentialEncryptionService.encrypt(rawSecret.trim());
+        }
+        if (existingEncrypted != null && !existingEncrypted.isBlank()) {
+            return existingEncrypted;
+        }
+        throw new BadRequestException("Upstream authentication credential secret is required for " + authType + ".");
+    }
+
+    private String trimToNull(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.trim();
+    }
+
     public String normalizeEndpoints(List<DeclaredEndpointPermission> endpoints, ServiceCategory category, String baseEndpointUrl) {
         return normalizeEndpointsWithMapper(this.objectMapper, endpoints, category, baseEndpointUrl);
     }
 
     public static String normalizeEndpointsWithMapper(ObjectMapper objectMapper, List<DeclaredEndpointPermission> endpoints, ServiceCategory category, String baseEndpointUrl) {
-        List<DeclaredEndpointPermission> normalized = new ArrayList<>();
+        Map<String, DeclaredEndpointPermission> mergedByPath = new LinkedHashMap<>();
 
         if (endpoints != null && !endpoints.isEmpty()) {
             for (DeclaredEndpointPermission ep : endpoints) {
@@ -668,19 +966,44 @@ public class ServiceListingService {
                 String path = ep.endpoint().trim();
                 if (!path.startsWith("/")) path = "/" + path;
 
-                List<String> methods = new ArrayList<>();
+                DeclaredEndpointPermission existing = mergedByPath.get(path.toLowerCase(Locale.ROOT));
+                List<String> methods = existing != null ? new ArrayList<>(existing.methods()) : new ArrayList<>();
                 if (ep.methods() != null && !ep.methods().isEmpty()) {
                     for (String m : ep.methods()) {
-                        String clean = m.trim().toUpperCase();
-                        if (!methods.contains(clean)) methods.add(clean);
+                        String clean = m.trim().toUpperCase(Locale.ROOT);
+                        if (!clean.isEmpty() && !methods.contains(clean)) {
+                            methods.add(clean);
+                        }
                     }
                 }
                 if (methods.isEmpty()) {
                     methods.add(path.contains("model") || path.contains("health") ? "GET" : "POST");
                 }
-                normalized.add(new DeclaredEndpointPermission(path, methods));
+
+                Map<String, EndpointOperationConfig> opConfigs = existing != null && existing.operationConfigs() != null
+                        ? new LinkedHashMap<>(existing.operationConfigs())
+                        : new LinkedHashMap<>();
+
+                if (ep.operationConfigs() != null) {
+                    for (Map.Entry<String, EndpointOperationConfig> entry : ep.operationConfigs().entrySet()) {
+                        String methodKey = entry.getKey() != null ? entry.getKey().trim().toUpperCase(Locale.ROOT) : "";
+                        if (!methods.contains(methodKey)) continue;
+                        EndpointOperationConfig cfg = sanitizeAndValidateOperationConfig(objectMapper, path, methodKey, entry.getValue());
+                        if (cfg != null) {
+                            opConfigs.put(methodKey, cfg);
+                        }
+                    }
+                }
+
+                String finalPath = existing != null ? existing.endpoint() : path;
+                mergedByPath.put(
+                        path.toLowerCase(Locale.ROOT),
+                        new DeclaredEndpointPermission(finalPath, methods, opConfigs.isEmpty() ? null : opConfigs)
+                );
             }
         }
+
+        List<DeclaredEndpointPermission> normalized = new ArrayList<>(mergedByPath.values());
 
         // If no endpoints were provided, dynamically generate standard endpoints based on category
         if (normalized.isEmpty()) {
@@ -707,6 +1030,47 @@ public class ServiceListingService {
             return objectMapper.writeValueAsString(normalized);
         } catch (Exception e) {
             return "[]";
+        }
+    }
+
+    private static EndpointOperationConfig sanitizeAndValidateOperationConfig(
+            ObjectMapper mapper,
+            String path,
+            String method,
+            EndpointOperationConfig cfg
+    ) {
+        if (cfg == null) return null;
+
+        String samplePayload = (cfg.samplePayload() != null && !cfg.samplePayload().isBlank()) ? cfg.samplePayload().trim() : null;
+        String sampleResponse = (cfg.sampleResponse() != null && !cfg.sampleResponse().isBlank()) ? cfg.sampleResponse().trim() : null;
+        String sampleErrorResponse = (cfg.sampleErrorResponse() != null && !cfg.sampleErrorResponse().isBlank()) ? cfg.sampleErrorResponse().trim() : null;
+
+        validateStaticJson(mapper, samplePayload, method + " " + path + " Sample Request Payload");
+        validateStaticJson(mapper, sampleResponse, method + " " + path + " Sample Success Response");
+        validateStaticJson(mapper, sampleErrorResponse, method + " " + path + " Sample Error Response");
+
+        Integer successCode = cfg.successStatusCode();
+        if (successCode != null && (successCode < 200 || successCode > 299)) {
+            throw new BadRequestException(method + " " + path + " success HTTP status code must be between 200 and 299.");
+        }
+        Integer errorCode = cfg.errorStatusCode();
+        if (errorCode != null && (errorCode < 400 || errorCode > 599)) {
+            throw new BadRequestException(method + " " + path + " error HTTP status code must be between 400 and 599.");
+        }
+
+        if (samplePayload == null && sampleResponse == null && sampleErrorResponse == null
+                && successCode == null && errorCode == null) {
+            return null;
+        }
+        return new EndpointOperationConfig(samplePayload, sampleResponse, successCode, sampleErrorResponse, errorCode);
+    }
+
+    private static void validateStaticJson(ObjectMapper mapper, String rawJson, String label) {
+        if (rawJson == null || rawJson.isBlank()) return;
+        try {
+            mapper.readTree(rawJson);
+        } catch (Exception e) {
+            throw new BadRequestException(label + " must contain valid JSON.");
         }
     }
 
