@@ -13,6 +13,7 @@ import { MarketplaceService } from '../../../core/services/marketplace.service';
 import { ServiceListing } from '../../../core/models/marketplace.model';
 import { ApiKey } from '../../../core/models/api-key.model';
 import { PublishServiceDialogComponent } from './publish-service-dialog.component';
+import { formatServicePricingLabel } from '../../../shared/utils/format.utils';
 
 @Component({
   selector: 'kf-provider-services',
@@ -110,7 +111,7 @@ import { PublishServiceDialogComponent } from './publish-service-dialog.componen
                   <div class="kf-table-name">{{ s.name }}</div>
                   <div class="kf-cat-row">
                     <span class="kf-cat-badge">{{ s.category }}</span>
-                    <span class="kf-tier-badge">{{ s.pricingTier }}</span>
+                    <span class="kf-tier-badge">{{ formatPricingLabel(s) }}</span>
                   </div>
                 </td>
               </ng-container>
@@ -755,6 +756,8 @@ export class ProviderServicesComponent implements OnInit {
       }
     });
   }
+
+  formatPricingLabel = formatServicePricingLabel;
 
   deleteService(service: ServiceListing): void {
     if (!confirm(`Are you sure you want to unpublish '${service.name}'?`)) return;

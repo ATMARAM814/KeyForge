@@ -15,15 +15,15 @@ import {
 import { MarketplaceService } from '../../../core/services/marketplace.service';
 import { ApiKeyCreatedResponse } from '../../../core/models/api-key.model';
 
+interface EndpointMethodToggle {
+  method: string;
+  selected: boolean;
+}
+
 interface EndpointModelOption {
   endpoint: string;
   name: string;
-  supportsRead?: boolean;
-  supportsWrite: boolean;
-  supportsDelete?: boolean;
-  readSelected: boolean;
-  writeSelected: boolean;
-  deleteSelected?: boolean;
+  methodToggles: EndpointMethodToggle[];
 }
 
 @Component({
@@ -432,22 +432,10 @@ interface EndpointModelOption {
                                 <span class="kf-ep-name">{{ ep.name }}</span>
                               </div>
                               <div class="kf-ep-methods">
-                                @if (ep.supportsRead !== false) {
+                                @for (mt of ep.methodToggles; track mt.method) {
                                   <label class="kf-method-tag">
-                                    <input type="checkbox" [(ngModel)]="ep.readSelected" />
-                                    <span>Read (GET)</span>
-                                  </label>
-                                }
-                                @if (ep.supportsWrite) {
-                                  <label class="kf-method-tag">
-                                    <input type="checkbox" [(ngModel)]="ep.writeSelected" />
-                                    <span>Write (POST/PUT)</span>
-                                  </label>
-                                }
-                                @if (ep.supportsDelete) {
-                                  <label class="kf-method-tag">
-                                    <input type="checkbox" [(ngModel)]="ep.deleteSelected" />
-                                    <span>Delete (DELETE)</span>
+                                    <input type="checkbox" [(ngModel)]="mt.selected" />
+                                    <span>{{ mt.method }}</span>
                                   </label>
                                 }
                               </div>
@@ -1394,29 +1382,7 @@ export class SubscribePageComponent implements OnInit {
   requestedRateLimitReason = '';
 
   // STEP 3 Form State (Access and Security)
-  endpointOptions: EndpointModelOption[] = [
-    {
-      endpoint: '/v1/chat/completions',
-      name: 'Conversational Inference & Function Calling',
-      supportsWrite: true,
-      readSelected: false,
-      writeSelected: false,
-    },
-    {
-      endpoint: '/v1/embeddings',
-      name: 'Vector Embeddings & Semantic Search',
-      supportsWrite: true,
-      readSelected: false,
-      writeSelected: false,
-    },
-    {
-      endpoint: '/v1/models',
-      name: 'Catalog Introspection & Model Metadata',
-      supportsWrite: false,
-      readSelected: false,
-      writeSelected: false,
-    },
-  ];
+  endpointOptions: EndpointModelOption[] = [];
 
   // Existing scopes (Unchecked by default)
   scopes: string[] = [];
@@ -1451,31 +1417,23 @@ export class SubscribePageComponent implements OnInit {
         this.service.set(item);
         if (item.declaredEndpoints && item.declaredEndpoints.length > 0) {
           this.endpointOptions = item.declaredEndpoints.map((ep) => {
-            const hasMethods = ep.methods && ep.methods.length > 0;
-            const supportsRead = hasMethods ? ep.methods.some((m) => m === 'GET' || m === '*' || m === 'ALL') : true;
-            const supportsWrite = hasMethods ? ep.methods.some((m) => m === 'POST' || m === 'PUT' || m === '*' || m === 'ALL') : true;
-            const supportsDelete = hasMethods ? ep.methods.some((m) => m === 'DELETE' || m === '*' || m === 'ALL') : false;
+            const rawMethods = ep.methods && ep.methods.length > 0 ? ep.methods : ['POST'];
+            const uniqueMethods = Array.from(new Set(rawMethods.map((m) => m.trim().toUpperCase())));
             return {
               endpoint: ep.endpoint,
               name: ep.name || ep.endpoint,
-              supportsRead: supportsRead || (!supportsWrite && !supportsDelete),
-              supportsWrite: supportsWrite,
-              supportsDelete: supportsDelete,
-              readSelected: supportsRead,
-              writeSelected: supportsWrite,
-              deleteSelected: false,
+              methodToggles: uniqueMethods.map((method) => ({
+                method,
+                selected: true,
+              })),
             };
           });
         } else {
           this.endpointOptions = [
             {
-              endpoint: item.endpointUrl || '/v1/chat/completions',
+              endpoint: item.endpointUrl || '/chat/completions',
               name: 'Primary Service Endpoint',
-              supportsWrite: true,
-              supportsDelete: false,
-              readSelected: true,
-              writeSelected: true,
-              deleteSelected: false,
+              methodToggles: [{ method: 'POST', selected: true }],
             },
           ];
         }
@@ -1606,14 +1564,11 @@ export class SubscribePageComponent implements OnInit {
     }
 
     const allowedEndpoints: DeclaredEndpointPermission[] = this.endpointOptions
-      .filter(ep => ep.readSelected || ep.writeSelected || ep.deleteSelected)
-      .map(ep => {
-        const methods: string[] = [];
-        if (ep.readSelected) methods.push('GET', 'HEAD');
-        if (ep.writeSelected) methods.push('POST', 'PUT');
-        if (ep.deleteSelected) methods.push('DELETE');
-        return { endpoint: ep.endpoint, methods };
-      });
+      .map((ep) => ({
+        endpoint: ep.endpoint,
+        methods: ep.methodToggles.filter((mt) => mt.selected).map((mt) => mt.method),
+      }))
+      .filter((ep) => ep.methods.length > 0);
 
     const payload: SubscribeServiceRequest = {
       applicationName: this.keyName.trim(),

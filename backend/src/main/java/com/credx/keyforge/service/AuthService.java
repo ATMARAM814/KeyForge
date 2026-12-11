@@ -100,36 +100,6 @@ public class AuthService {
                 .details("Registered account with role " + assignedRole + " in workspace: " + orgName)
                 .build());
 
-        // If registering as a Provider with a Base API Gateway URL, auto-publish their initial service listing
-        if (assignedRole == Role.PROVIDER && request.baseApiUrl() != null && !request.baseApiUrl().isBlank()) {
-            ServiceCategory category = ServiceCategory.REST_API;
-            if (request.providerType() != null) {
-                try {
-                    category = ServiceCategory.valueOf(request.providerType().toUpperCase());
-                } catch (Exception ignored) {
-                }
-            }
-
-            int rateLimit = request.defaultRateLimit() != null && request.defaultRateLimit() > 0 ? request.defaultRateLimit() : 60;
-            String serviceSlug = slugify(orgName) + "-api-" + java.util.UUID.randomUUID().toString().substring(0, 6);
-
-            ServiceListing initialListing = ServiceListing.builder()
-                    .name(orgName + " Production API")
-                    .slug(serviceSlug)
-                    .category(category)
-                    .description(orgName + " live production endpoints. SLA: " + (request.slaTier() != null ? request.slaTier() : "99.9% Uptime") + ". Hosting: " + (request.hostingRegion() != null ? request.hostingRegion() : "Global Cloud") + ". Auth: " + (request.authScheme() != null ? request.authScheme() : "Bearer Token"))
-                    .providerName(orgName)
-                    .providerUserId(user.getId())
-                    .endpointUrl(request.baseApiUrl().trim())
-                    .documentation("Production API gateway provisioned by " + orgName + ". Support: " + (request.supportEmail() != null ? request.supportEmail() : user.getEmail()))
-                    .rateLimitPerMinute(rateLimit)
-                    .pricingTier("Verified Provider")
-                    .declaredEndpoints(ServiceListingService.normalizeEndpointsWithMapper(objectMapper, null, category, request.baseApiUrl()))
-                    .isActive(true)
-                    .build();
-            serviceListingRepository.save(initialListing);
-        }
-
         String token = jwtService.generateToken(user.getId(), user.getEmail(), user.getRole().name());
         return new AuthResponse(token, user.getId(), user.getEmail(), user.getFullName(), user.getRole().name());
     }

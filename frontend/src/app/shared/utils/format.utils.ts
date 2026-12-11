@@ -1,9 +1,41 @@
+import { AbstractControl, ValidationErrors } from '@angular/forms';
+
 /**
- * Small formatting helpers used in the key reveal screen and a couple of
- * table cells. Kept as plain functions (rather than pipes) here since they're
- * also used from component TS code directly (e.g. for clipboard text), not
- * just templates.
+ * Small formatting and validation helpers shared across components.
  */
+
+export function httpUrlValidator(control: AbstractControl): ValidationErrors | null {
+  const raw = (control.value ?? '').toString().trim();
+  if (!raw) return null;
+  if (/\s/.test(raw)) return { invalidUrl: true };
+  try {
+    const parsed = new URL(raw);
+    const isHttp = parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    const validHost = Boolean(parsed.hostname) && (parsed.hostname.includes('.') || parsed.hostname === 'localhost');
+    return isHttp && validHost ? null : { invalidUrl: true };
+  } catch {
+    return { invalidUrl: true };
+  }
+}
+
+export function formatServicePricingLabel(service: {
+  pricingTier?: string;
+  billingUnit?: string;
+  pricePerUnitUsd?: number;
+}): string {
+  const tier = (service.pricingTier || 'Free / Community').trim();
+  if (service.pricePerUnitUsd != null && service.pricePerUnitUsd > 0) {
+    const unitMap: Record<string, string> = {
+      PER_REQUEST: 'req',
+      PER_1K_REQUESTS: '1K req',
+      PER_1K_TOKENS: '1K tokens',
+      MONTHLY: 'mo',
+    };
+    const unit = unitMap[service.billingUnit || 'PER_REQUEST'] || 'req';
+    return `${tier} · $${service.pricePerUnitUsd}/${unit}`;
+  }
+  return tier;
+}
 
 export function maskApiKeyDisplay(keyPrefix: string): string {
   if (!keyPrefix) {

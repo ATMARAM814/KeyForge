@@ -11,6 +11,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MarketplaceService } from '../../../core/services/marketplace.service';
 import { DeclaredEndpointPermission, ServiceCategory } from '../../../core/models/marketplace.model';
+import { httpUrlValidator } from '../../../shared/utils/format.utils';
 
 @Component({
   selector: 'kf-publish-service-dialog',
@@ -57,9 +58,12 @@ import { DeclaredEndpointPermission, ServiceCategory } from '../../../core/model
 
         <mat-form-field appearance="outline" class="kf-full-width">
           <mat-label>Base Endpoint URL</mat-label>
-          <input matInput formControlName="endpointUrl" placeholder="https://api.yourdomain.com/v1" />
+          <input matInput formControlName="endpointUrl" placeholder="https://api.yourdomain.com/api" />
           @if (form.controls.endpointUrl.hasError('required') && form.controls.endpointUrl.touched) {
             <mat-error>Endpoint URL is required</mat-error>
+          }
+          @if (form.controls.endpointUrl.hasError('invalidUrl') && form.controls.endpointUrl.touched) {
+            <mat-error>Enter a valid URL starting with http:// or https:// (e.g. https://api.yourdomain.com)</mat-error>
           }
         </mat-form-field>
 
@@ -101,7 +105,7 @@ import { DeclaredEndpointPermission, ServiceCategory } from '../../../core/model
               class="kf-small-input"
               [(ngModel)]="newEndpointPath"
               [ngModelOptions]="{standalone: true}"
-              placeholder="/v1/new-endpoint"
+              placeholder="/api/resource"
             />
             <select class="kf-small-select" [(ngModel)]="newEndpointMethod" [ngModelOptions]="{standalone: true}">
               <option value="POST">POST</option>
@@ -124,10 +128,55 @@ import { DeclaredEndpointPermission, ServiceCategory } from '../../../core/model
           </mat-form-field>
 
           <mat-form-field appearance="outline" class="kf-half-width">
-            <mat-label>Pricing Tier / Badge</mat-label>
-            <input matInput formControlName="pricingTier" placeholder="e.g. Free Tier, $0.002 / 1k tokens" />
+            <mat-label>Pricing Tier</mat-label>
+            <mat-select formControlName="pricingTier" (selectionChange)="onPricingTierChange($event.value)">
+              <mat-option value="Free / Community">Free / Community</mat-option>
+              <mat-option value="Pro / Usage-Based">Pro / Usage-Based</mat-option>
+              <mat-option value="Enterprise">Enterprise</mat-option>
+            </mat-select>
           </mat-form-field>
         </div>
+
+        @if (isPaidTier()) {
+          <div class="kf-policy-section">
+            <div class="kf-section-header">
+              <span class="material-icons-outlined">payments</span>
+              <strong>Paid Tier Billing Rate</strong>
+            </div>
+            <p class="kf-section-sub">Specify the standard charge and billing unit for this service.</p>
+
+            <div class="kf-form-row">
+              <mat-form-field appearance="outline" class="kf-half-width">
+                <mat-label>Price (USD)</mat-label>
+                <span matTextPrefix>$&nbsp;</span>
+                <input
+                  matInput
+                  type="number"
+                  step="0.0001"
+                  min="0.0001"
+                  formControlName="pricePerUnitUsd"
+                  placeholder="0.002"
+                />
+                @if (form.controls.pricePerUnitUsd.hasError('required') && form.controls.pricePerUnitUsd.touched) {
+                  <mat-error>Charge amount is required for paid tiers</mat-error>
+                }
+                @if (form.controls.pricePerUnitUsd.hasError('min') && form.controls.pricePerUnitUsd.touched) {
+                  <mat-error>Amount must be greater than $0</mat-error>
+                }
+              </mat-form-field>
+
+              <mat-form-field appearance="outline" class="kf-half-width">
+                <mat-label>Billing Unit</mat-label>
+                <mat-select formControlName="billingUnit">
+                  <mat-option value="PER_REQUEST">Per Request</mat-option>
+                  <mat-option value="PER_1K_REQUESTS">Per 1K Requests</mat-option>
+                  <mat-option value="PER_1K_TOKENS">Per 1K Tokens</mat-option>
+                  <mat-option value="MONTHLY">Per Month (Flat)</mat-option>
+                </mat-select>
+              </mat-form-field>
+            </div>
+          </div>
+        }
 
         <mat-form-field appearance="outline" class="kf-full-width">
           <mat-label>Sample Request Payload (JSON)</mat-label>
@@ -359,18 +408,20 @@ export class PublishServiceDialogComponent {
   newEndpointMethod = 'POST';
 
   declaredEndpoints: DeclaredEndpointPermission[] = [
-    { endpoint: '/v1/chat/completions', methods: ['POST', 'GET'] },
-    { endpoint: '/v1/embeddings', methods: ['POST', 'GET'] },
-    { endpoint: '/v1/models', methods: ['GET'] },
+    { endpoint: '/chat/completions', methods: ['POST'] },
+    { endpoint: '/embeddings', methods: ['POST'] },
+    { endpoint: '/models', methods: ['GET'] },
   ];
 
   form = this.fb.nonNullable.group({
     name: ['', [Validators.required]],
     category: ['AI_LLM' as ServiceCategory, [Validators.required]],
-    endpointUrl: ['', [Validators.required]],
+    endpointUrl: ['', [Validators.required, httpUrlValidator]],
     description: ['', [Validators.required]],
     rateLimitPerMinute: [60],
-    pricingTier: ['Free Tier'],
+    pricingTier: ['Free / Community', [Validators.required]],
+    billingUnit: ['PER_REQUEST'],
+    pricePerUnitUsd: [null as number | null],
     defaultRateLimit: [60],
     maxRateLimit: [500],
     maxExpiryDays: [365],
@@ -381,37 +432,59 @@ export class PublishServiceDialogComponent {
     documentation: [''],
   });
 
+  isPaidTier(): boolean {
+    return this.form.controls.pricingTier.value !== 'Free / Community';
+  }
+
+  onPricingTierChange(tier: string): void {
+    const priceCtrl = this.form.controls.pricePerUnitUsd;
+    const unitCtrl = this.form.controls.billingUnit;
+    if (tier !== 'Free / Community') {
+      priceCtrl.setValidators([Validators.required, Validators.min(0.00001)]);
+      unitCtrl.setValidators([Validators.required]);
+      if (!unitCtrl.value) {
+        unitCtrl.setValue('PER_REQUEST');
+      }
+    } else {
+      priceCtrl.clearValidators();
+      unitCtrl.clearValidators();
+      priceCtrl.setValue(null);
+    }
+    priceCtrl.updateValueAndValidity();
+    unitCtrl.updateValueAndValidity();
+  }
+
   onCategoryChange(cat: ServiceCategory): void {
     switch (cat) {
       case 'AI_LLM':
         this.declaredEndpoints = [
-          { endpoint: '/v1/chat/completions', methods: ['POST', 'GET'] },
-          { endpoint: '/v1/embeddings', methods: ['POST', 'GET'] },
-          { endpoint: '/v1/models', methods: ['GET'] },
+          { endpoint: '/chat/completions', methods: ['POST'] },
+          { endpoint: '/embeddings', methods: ['POST'] },
+          { endpoint: '/models', methods: ['GET'] },
         ];
         break;
       case 'SPEECH':
         this.declaredEndpoints = [
-          { endpoint: '/v1/audio/transcriptions', methods: ['POST'] },
-          { endpoint: '/v1/audio/speech', methods: ['POST'] },
+          { endpoint: '/audio/transcriptions', methods: ['POST'] },
+          { endpoint: '/audio/speech', methods: ['POST'] },
         ];
         break;
       case 'COMPUTER_VISION':
         this.declaredEndpoints = [
-          { endpoint: '/v1/vision/detect', methods: ['POST'] },
-          { endpoint: '/v1/vision/ocr', methods: ['POST'] },
+          { endpoint: '/vision/detect', methods: ['POST'] },
+          { endpoint: '/vision/ocr', methods: ['POST'] },
         ];
         break;
       case 'NLP':
         this.declaredEndpoints = [
-          { endpoint: '/v1/nlp/sentiment', methods: ['POST'] },
-          { endpoint: '/v1/nlp/entities', methods: ['POST'] },
+          { endpoint: '/nlp/sentiment', methods: ['POST'] },
+          { endpoint: '/nlp/entities', methods: ['POST'] },
         ];
         break;
       default:
         this.declaredEndpoints = [
-          { endpoint: '/v1/data', methods: ['GET', 'POST'] },
-          { endpoint: '/v1/health', methods: ['GET'] },
+          { endpoint: '/resources', methods: ['GET', 'POST'] },
+          { endpoint: '/health', methods: ['GET'] },
         ];
         break;
     }
@@ -442,8 +515,12 @@ export class PublishServiceDialogComponent {
     }
 
     this.loading.set(true);
+    const raw = this.form.getRawValue();
     const val = {
-      ...this.form.getRawValue(),
+      ...raw,
+      endpointUrl: raw.endpointUrl.trim(),
+      billingUnit: raw.pricingTier !== 'Free / Community' ? raw.billingUnit : undefined,
+      pricePerUnitUsd: raw.pricingTier !== 'Free / Community' && raw.pricePerUnitUsd !== null ? raw.pricePerUnitUsd : undefined,
       declaredEndpoints: this.declaredEndpoints,
     };
 

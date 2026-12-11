@@ -62,7 +62,13 @@ public class ServiceListing {
 
     @Column(name = "pricing_tier")
     @Builder.Default
-    private String pricingTier = "Free / Open Access";
+    private String pricingTier = "Free / Community";
+
+    @Column(name = "billing_unit", length = 40)
+    private String billingUnit;
+
+    @Column(name = "price_per_unit_usd")
+    private Double pricePerUnitUsd;
 
     // ==========================================
     // PROVIDER POLICY TEMPLATE

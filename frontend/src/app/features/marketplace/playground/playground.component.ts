@@ -84,7 +84,7 @@ import { DeclaredEndpointPermission, ServiceInvocationResponse, ServiceListing }
               <mat-select [(ngModel)]="selectedEndpoint" (selectionChange)="onEndpointSelect($event.value)">
                 @for (ep of availableEndpoints; track ep.endpoint) {
                   <mat-option [value]="ep.endpoint">
-                    {{ ep.endpoint }} ({{ ep.methods.join(', ') || 'POST' }})
+                    {{ ep.endpoint }}
                   </mat-option>
                 }
               </mat-select>
@@ -187,6 +187,7 @@ import { DeclaredEndpointPermission, ServiceInvocationResponse, ServiceListing }
       padding: 24px 32px;
       max-width: 1200px;
       margin: 0 auto;
+      overflow-x: hidden;
     }
 
     .kf-playground-header {
@@ -232,6 +233,8 @@ import { DeclaredEndpointPermission, ServiceInvocationResponse, ServiceListing }
       display: flex;
       flex-direction: column;
       gap: 16px;
+      min-width: 0;
+      max-width: 100%;
     }
 
     .kf-panel {
@@ -344,6 +347,9 @@ import { DeclaredEndpointPermission, ServiceInvocationResponse, ServiceListing }
 
     /* Integrated IDE Terminal Panel */
     .kf-terminal-panel {
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
       border: 1px solid #27272a;
       border-radius: 8px;
       overflow: hidden;
@@ -415,8 +421,11 @@ import { DeclaredEndpointPermission, ServiceInvocationResponse, ServiceListing }
     }
 
     .kf-terminal-body {
+      width: 100%;
+      max-width: 100%;
       min-height: 180px;
       max-height: 340px;
+      overflow-x: hidden;
       overflow-y: auto;
       background: #09090b;
     }
@@ -424,10 +433,20 @@ import { DeclaredEndpointPermission, ServiceInvocationResponse, ServiceListing }
     .kf-code-block {
       margin: 0;
       padding: 16px;
+      max-width: 100%;
       color: #e4e4e7;
       font-family: 'JetBrains Mono', 'Roboto Mono', monospace;
       font-size: 12.5px;
       line-height: 1.55;
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+    }
+
+    .kf-code-block code {
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-wrap: anywhere;
     }
 
     .kf-term-state {
@@ -445,6 +464,8 @@ import { DeclaredEndpointPermission, ServiceInvocationResponse, ServiceListing }
       color: #71717a;
       font-family: 'JetBrains Mono', monospace;
       font-size: 12.5px;
+      white-space: pre-wrap;
+      word-break: break-word;
     }
   `],
 })
@@ -459,7 +480,7 @@ export class PlaygroundComponent implements OnInit {
   loading = signal(false);
 
   selectedServiceId: string | null = null;
-  selectedEndpoint = '/v1/chat/completions';
+  selectedEndpoint = '/chat/completions';
   selectedMethod = 'POST';
   apiKey = '';
   payloadText = '{}';

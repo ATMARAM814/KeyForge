@@ -28,6 +28,8 @@ public record CreateServiceListingRequest(
 
         Integer rateLimitPerMinute,
         String pricingTier,
+        String billingUnit,
+        Double pricePerUnitUsd,
 
         Integer maxExpiryDays,
         Boolean allowNeverExpires,

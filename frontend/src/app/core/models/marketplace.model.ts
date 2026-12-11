@@ -26,6 +26,8 @@ export interface ServiceListing {
   sampleResponse?: string;
   rateLimitPerMinute: number;
   pricingTier: string;
+  billingUnit?: string;
+  pricePerUnitUsd?: number;
   isActive: boolean;
   createdAt: string;
   maxExpiryDays?: number;
@@ -48,6 +50,8 @@ export interface CreateServiceListingRequest {
   sampleResponse?: string;
   rateLimitPerMinute?: number;
   pricingTier?: string;
+  billingUnit?: string;
+  pricePerUnitUsd?: number;
   maxExpiryDays?: number;
   allowNeverExpires?: boolean;
   requireIpAllowlistForProduction?: boolean;

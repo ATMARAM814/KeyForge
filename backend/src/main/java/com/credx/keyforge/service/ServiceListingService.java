@@ -96,6 +96,24 @@ public class ServiceListingService {
         User user = userRepository.findById(current.getUserId())
                 .orElseThrow(() -> new ForbiddenOperationException("User not found"));
 
+        String trimmedEndpointUrl = request.endpointUrl().trim();
+        validateEndpointUrl(trimmedEndpointUrl);
+
+        String pricingTier = request.pricingTier() != null && !request.pricingTier().isBlank()
+                ? request.pricingTier().trim()
+                : "Free / Community";
+        String billingUnit = null;
+        Double pricePerUnitUsd = null;
+        if (!pricingTier.equalsIgnoreCase("Free / Community")) {
+            if (request.pricePerUnitUsd() == null || request.pricePerUnitUsd() <= 0) {
+                throw new BadRequestException("A positive USD price is required for paid pricing tiers.");
+            }
+            billingUnit = (request.billingUnit() != null && !request.billingUnit().isBlank())
+                    ? request.billingUnit().trim()
+                    : "PER_REQUEST";
+            pricePerUnitUsd = request.pricePerUnitUsd();
+        }
+
         String baseSlug = request.name().toLowerCase().replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
         String slug = baseSlug + "-" + UUID.randomUUID().toString().substring(0, 6);
 
@@ -106,7 +124,7 @@ public class ServiceListingService {
                 ? request.maxRateLimit()
                 : Math.max(defRateLimit * 5, 1000);
 
-        String declaredEndpointsJson = normalizeEndpoints(request.declaredEndpoints(), request.category(), request.endpointUrl());
+        String declaredEndpointsJson = normalizeEndpoints(request.declaredEndpoints(), request.category(), trimmedEndpointUrl);
 
         ServiceListing listing = ServiceListing.builder()
                 .name(request.name().trim())
@@ -115,12 +133,14 @@ public class ServiceListingService {
                 .description(request.description().trim())
                 .providerName(user.getFullName() != null && !user.getFullName().isBlank() ? user.getFullName() : user.getEmail())
                 .providerUserId(user.getId())
-                .endpointUrl(request.endpointUrl().trim())
+                .endpointUrl(trimmedEndpointUrl)
                 .documentation(request.documentation())
                 .samplePayload(request.samplePayload())
                 .sampleResponse(request.sampleResponse())
                 .rateLimitPerMinute(defRateLimit)
-                .pricingTier(request.pricingTier() != null && !request.pricingTier().isBlank() ? request.pricingTier() : "Free / Community")
+                .pricingTier(pricingTier)
+                .billingUnit(billingUnit)
+                .pricePerUnitUsd(pricePerUnitUsd)
                 .isActive(true)
                 .maxExpiryDays(request.maxExpiryDays() != null ? request.maxExpiryDays() : 365)
                 .allowNeverExpires(Boolean.TRUE.equals(request.allowNeverExpires()))
@@ -616,6 +636,25 @@ public class ServiceListingService {
         };
     }
 
+    private void validateEndpointUrl(String endpointUrl) {
+        if (endpointUrl == null || endpointUrl.isBlank() || endpointUrl.contains(" ")) {
+            throw new BadRequestException("Base Endpoint URL must be a valid URL starting with http:// or https://");
+        }
+        try {
+            java.net.URI uri = new java.net.URI(endpointUrl);
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+            if (scheme == null || (!scheme.equalsIgnoreCase("http") && !scheme.equalsIgnoreCase("https"))) {
+                throw new BadRequestException("Base Endpoint URL must start with http:// or https://");
+            }
+            if (host == null || host.isBlank() || (!host.contains(".") && !host.equalsIgnoreCase("localhost"))) {
+                throw new BadRequestException("Base Endpoint URL must include a valid hostname (e.g. https://api.yourdomain.com)");
+            }
+        } catch (java.net.URISyntaxException e) {
+            throw new BadRequestException("Base Endpoint URL is not in a valid URL format");
+        }
+    }
+
     public String normalizeEndpoints(List<DeclaredEndpointPermission> endpoints, ServiceCategory category, String baseEndpointUrl) {
         return normalizeEndpointsWithMapper(this.objectMapper, endpoints, category, baseEndpointUrl);
     }
@@ -636,12 +675,8 @@ public class ServiceListingService {
                         if (!methods.contains(clean)) methods.add(clean);
                     }
                 }
-                // Automatically ensure GET is supported on all declared endpoints for reading & testing
-                if (!methods.contains("GET")) {
-                    methods.add(0, "GET");
-                }
-                if (methods.isEmpty() || (methods.size() == 1 && methods.contains("GET") && !path.contains("model"))) {
-                    if (!methods.contains("POST")) methods.add("POST");
+                if (methods.isEmpty()) {
+                    methods.add(path.contains("model") || path.contains("health") ? "GET" : "POST");
                 }
                 normalized.add(new DeclaredEndpointPermission(path, methods));
             }
@@ -650,21 +685,21 @@ public class ServiceListingService {
         // If no endpoints were provided, dynamically generate standard endpoints based on category
         if (normalized.isEmpty()) {
             if (category == ServiceCategory.AI_LLM) {
-                normalized.add(new DeclaredEndpointPermission("/v1/chat/completions", List.of("GET", "POST")));
-                normalized.add(new DeclaredEndpointPermission("/v1/embeddings", List.of("GET", "POST")));
-                normalized.add(new DeclaredEndpointPermission("/v1/models", List.of("GET")));
+                normalized.add(new DeclaredEndpointPermission("/chat/completions", List.of("POST")));
+                normalized.add(new DeclaredEndpointPermission("/embeddings", List.of("POST")));
+                normalized.add(new DeclaredEndpointPermission("/models", List.of("GET")));
             } else if (category == ServiceCategory.COMPUTER_VISION) {
-                normalized.add(new DeclaredEndpointPermission("/v1/vision/detect", List.of("GET", "POST")));
-                normalized.add(new DeclaredEndpointPermission("/v1/vision/ocr", List.of("GET", "POST")));
+                normalized.add(new DeclaredEndpointPermission("/vision/detect", List.of("POST")));
+                normalized.add(new DeclaredEndpointPermission("/vision/ocr", List.of("POST")));
             } else if (category == ServiceCategory.SPEECH) {
-                normalized.add(new DeclaredEndpointPermission("/v1/audio/transcriptions", List.of("GET", "POST")));
-                normalized.add(new DeclaredEndpointPermission("/v1/audio/speech", List.of("GET", "POST")));
+                normalized.add(new DeclaredEndpointPermission("/audio/transcriptions", List.of("POST")));
+                normalized.add(new DeclaredEndpointPermission("/audio/speech", List.of("POST")));
             } else if (category == ServiceCategory.NLP) {
-                normalized.add(new DeclaredEndpointPermission("/v1/nlp/sentiment", List.of("GET", "POST")));
-                normalized.add(new DeclaredEndpointPermission("/v1/nlp/entities", List.of("GET", "POST")));
+                normalized.add(new DeclaredEndpointPermission("/nlp/sentiment", List.of("POST")));
+                normalized.add(new DeclaredEndpointPermission("/nlp/entities", List.of("POST")));
             } else {
-                normalized.add(new DeclaredEndpointPermission("/v1/data", List.of("GET", "POST")));
-                normalized.add(new DeclaredEndpointPermission("/v1/health", List.of("GET")));
+                normalized.add(new DeclaredEndpointPermission("/resources", List.of("GET", "POST")));
+                normalized.add(new DeclaredEndpointPermission("/health", List.of("GET")));
             }
         }
 

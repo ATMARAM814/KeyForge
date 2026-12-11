@@ -16,6 +16,7 @@ import { MarketplaceService } from '../../core/services/marketplace.service';
 import { ServiceCategory, ServiceListing } from '../../core/models/marketplace.model';
 import { SessionStateService } from '../../core/state/session-state.service';
 import { UserModeService } from '../../core/services/user-mode.service';
+import { formatServicePricingLabel } from '../../shared/utils/format.utils';
 
 
 @Component({
@@ -172,7 +173,7 @@ import { UserModeService } from '../../core/services/user-mode.service';
               <div class="kf-service-card">
                 <div class="kf-card-top">
                   <span class="kf-cat-label">{{ formatCategory(item.category) }}</span>
-                  <span class="kf-tier-label">{{ item.pricingTier || 'Standard' }}</span>
+                  <span class="kf-tier-label">{{ formatPricingLabel(item) }}</span>
                 </div>
 
                 <h3 class="kf-card-title">{{ item.name }}</h3>
@@ -666,7 +667,7 @@ export class MarketplaceComponent implements OnInit {
       if (cats.length > 0 && !cats.includes(item.category)) {
         return false;
       }
-      if (tiers.length > 0 && !tiers.includes(item.pricingTier || 'Free / Community')) {
+      if (tiers.length > 0 && !tiers.includes((item.pricingTier || 'Free / Community').trim())) {
         return false;
       }
       if (minRate > 0 && (item.rateLimitPerMinute || 0) < minRate) {
@@ -757,6 +758,8 @@ export class MarketplaceComponent implements OnInit {
   formatCategory(category: ServiceCategory): string {
     return category.replace('_', ' ');
   }
+
+  formatPricingLabel = formatServicePricingLabel;
 
   getCategoryIcon(category: ServiceCategory): string {
     switch (category) {

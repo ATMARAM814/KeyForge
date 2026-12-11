@@ -13,6 +13,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { AuthService } from '../../../core/services/auth.service';
 import { UserRole } from '../../../core/models/user.model';
 import { ApiErrorResponse } from '../../../core/models/api-error.model';
+import { httpUrlValidator } from '../../../shared/utils/format.utils';
 
 @Component({
   selector: 'kf-register',
@@ -124,13 +125,13 @@ import { ApiErrorResponse } from '../../../core/models/api-error.model';
               <input matInput formControlName="githubUrl" placeholder="https://github.com/your-username" />
             </mat-form-field>
           } @else {
-            <!-- PROVIDER SPECIFIC FIELDS -->
+            <!-- PROVIDER IDENTITY ONLY -->
             <div class="kf-role-section-title kf-role-section-title--prov">
-              <mat-icon class="kf-section-icon">domain</mat-icon> 1. Organization & Contact Identity
+              <mat-icon class="kf-section-icon">domain</mat-icon> Provider Identity
             </div>
 
             <mat-form-field appearance="outline" class="kf-full-width">
-              <mat-label>Organization / Provider Brand Name</mat-label>
+              <mat-label>Organization / Brand Name</mat-label>
               <input matInput formControlName="organizationName" placeholder="e.g. Nexus AI Labs" />
               @if (form.controls.organizationName.hasError('required') && form.controls.organizationName.touched) {
                 <mat-error>Organization name is required</mat-error>
@@ -138,15 +139,15 @@ import { ApiErrorResponse } from '../../../core/models/api-error.model';
             </mat-form-field>
 
             <mat-form-field appearance="outline" class="kf-full-width">
-              <mat-label>Representative / Contact Name</mat-label>
+              <mat-label>Representative / Full Name</mat-label>
               <input matInput formControlName="fullName" placeholder="e.g. Dr. Jordan Vance" autocomplete="name" />
               @if (form.controls.fullName.hasError('required') && form.controls.fullName.touched) {
-                <mat-error>Contact name is required</mat-error>
+                <mat-error>Full name is required</mat-error>
               }
             </mat-form-field>
 
             <mat-form-field appearance="outline" class="kf-full-width">
-              <mat-label>Corporate / Work Email</mat-label>
+              <mat-label>Work Email</mat-label>
               <input matInput type="email" formControlName="email" placeholder="contact@nexus-ai.com" autocomplete="email" />
               @if (form.controls.email.hasError('required') && form.controls.email.touched) {
                 <mat-error>Email is required</mat-error>
@@ -167,84 +168,20 @@ import { ApiErrorResponse } from '../../../core/models/api-error.model';
               }
             </mat-form-field>
 
-            <!-- GATEWAY ROUTING -->
-            <div class="kf-role-section-title kf-role-section-title--prov" style="margin-top: 20px;">
-              <mat-icon class="kf-section-icon">router</mat-icon> 2. API Gateway & Upstream Routing
-            </div>
-
             <mat-form-field appearance="outline" class="kf-full-width">
-              <mat-label>Base Production API Gateway URL</mat-label>
-              <input matInput formControlName="baseApiUrl" placeholder="https://api.nexus-ai.com/v1" />
-              <mat-hint>Where KeyForge Gateway routes developers' requests</mat-hint>
-              @if (form.controls.baseApiUrl.hasError('required') && form.controls.baseApiUrl.touched) {
-                <mat-error>Base API URL is required</mat-error>
+              <mat-label>Support Email (Optional)</mat-label>
+              <input matInput type="email" formControlName="supportEmail" placeholder="support@nexus-ai.com" />
+              @if (form.controls.supportEmail.hasError('email') && form.controls.supportEmail.touched) {
+                <mat-error>Enter a valid support email</mat-error>
               }
             </mat-form-field>
 
             <mat-form-field appearance="outline" class="kf-full-width">
-              <mat-label>Upstream Authentication Scheme</mat-label>
-              <mat-select formControlName="authScheme">
-                <mat-option value="Bearer Token (Authorization: Bearer <key>)">Bearer Token (Authorization: Bearer &lt;key&gt;)</mat-option>
-                <mat-option value="Custom Header (X-API-Key: <key>)">Custom Header (X-API-Key: &lt;key&gt;)</mat-option>
-                <mat-option value="None / Public Gateway">None / Public Gateway</mat-option>
-              </mat-select>
-            </mat-form-field>
-
-            <mat-form-field appearance="outline" class="kf-full-width">
-              <mat-label>Hosting Cloud & Region</mat-label>
-              <mat-select formControlName="hostingRegion">
-                <mat-option value="AWS (us-east-1)">AWS (us-east-1, US East)</mat-option>
-                <mat-option value="AWS (ap-south-1)">AWS (ap-south-1, Mumbai)</mat-option>
-                <mat-option value="Google Cloud (us-central1)">Google Cloud (us-central1)</mat-option>
-                <mat-option value="Microsoft Azure (East US)">Microsoft Azure (East US)</mat-option>
-                <mat-option value="Cloudflare Workers / Edge">Cloudflare Workers / Edge</mat-option>
-                <mat-option value="Self-Hosted GPU Cluster">Self-Hosted Dedicated GPU Cluster</mat-option>
-              </mat-select>
-            </mat-form-field>
-
-            <!-- CAPACITY & SLA -->
-            <div class="kf-role-section-title kf-role-section-title--prov" style="margin-top: 20px;">
-              <mat-icon class="kf-section-icon">tune</mat-icon> 3. Capacity Quotas & Service SLA
-            </div>
-
-            <mat-form-field appearance="outline" class="kf-full-width">
-              <mat-label>Default Rate Limit Per Key</mat-label>
-              <mat-select formControlName="defaultRateLimit">
-                <mat-option [value]="60">60 requests / minute (Standard Tier)</mat-option>
-                <mat-option [value]="120">120 requests / minute (High-Performance Tier)</mat-option>
-                <mat-option [value]="300">300 requests / minute (Enterprise High Throughput)</mat-option>
-                <mat-option [value]="600">600 requests / minute (Ultra-Fast AI Burst)</mat-option>
-              </mat-select>
-            </mat-form-field>
-
-            <mat-form-field appearance="outline" class="kf-full-width">
-              <mat-label>SLA & Availability Guarantee</mat-label>
-              <mat-select formControlName="slaTier">
-                <mat-option value="99.9% Production SLA (Enterprise Tier)">99.9% Production SLA (Enterprise Tier)</mat-option>
-                <mat-option value="99.5% Standard SLA">99.5% Standard SLA</mat-option>
-                <mat-option value="Beta / Experimental Best-Effort">Beta / Experimental Best-Effort</mat-option>
-              </mat-select>
-            </mat-form-field>
-
-            <mat-form-field appearance="outline" class="kf-full-width">
-              <mat-label>Provider Category / Model Domain</mat-label>
-              <mat-select formControlName="providerType">
-                <mat-option value="AI_LLM">Frontier AI & Large Language Models</mat-option>
-                <mat-option value="SPEECH">Speech Recognition & Voice Synthesis</mat-option>
-                <mat-option value="COMPUTER_VISION">Computer Vision & Multimodal</mat-option>
-                <mat-option value="NLP">Financial, NLP & Sentiment Analysis</mat-option>
-                <mat-option value="REST_API">Cloud Microservices & REST Gateways</mat-option>
-              </mat-select>
-            </mat-form-field>
-
-            <mat-form-field appearance="outline" class="kf-full-width">
-              <mat-label>Developer Technical Support Email</mat-label>
-              <input matInput type="email" formControlName="supportEmail" placeholder="support@nexus-ai.com" />
-            </mat-form-field>
-
-            <mat-form-field appearance="outline" class="kf-full-width">
-              <mat-label>Website / Documentation URL (Optional)</mat-label>
-              <input matInput formControlName="websiteUrl" placeholder="https://nexus-ai.com/docs" />
+              <mat-label>Website URL (Optional)</mat-label>
+              <input matInput formControlName="websiteUrl" placeholder="https://nexus-ai.com" />
+              @if (form.controls.websiteUrl.hasError('invalidUrl') && form.controls.websiteUrl.touched) {
+                <mat-error>Enter a valid URL starting with http:// or https://</mat-error>
+              }
             </mat-form-field>
           }
 
@@ -454,32 +391,22 @@ export class RegisterComponent {
     // Developer fields
     techStacks: this.fb.nonNullable.control<string[]>(['Python / AI & ML (LangChain, PyTorch)']),
     githubUrl: [''],
-    // Provider fields
+    // Provider identity fields
     organizationName: [''],
-    websiteUrl: [''],
-    providerType: ['AI_LLM'],
-    supportEmail: [''],
-    baseApiUrl: [''],
-    authScheme: ['Bearer Token (Authorization: Bearer <key>)'],
-    hostingRegion: ['AWS (us-east-1)'],
-    defaultRateLimit: [120],
-    slaTier: ['99.9% Production SLA (Enterprise Tier)'],
+    websiteUrl: ['', [httpUrlValidator]],
+    supportEmail: ['', [Validators.email]],
   });
 
   selectRole(role: UserRole): void {
     this.selectedRole = role;
     this.errorMessage.set(null);
 
-    // Update validation dynamically
     if (role === 'PROVIDER') {
       this.form.controls.organizationName.setValidators([Validators.required]);
-      this.form.controls.baseApiUrl.setValidators([Validators.required]);
     } else {
       this.form.controls.organizationName.clearValidators();
-      this.form.controls.baseApiUrl.clearValidators();
     }
     this.form.controls.organizationName.updateValueAndValidity();
-    this.form.controls.baseApiUrl.updateValueAndValidity();
   }
 
   submit(): void {
@@ -502,14 +429,8 @@ export class RegisterComponent {
         primaryStack: this.selectedRole === 'DEVELOPER' && values.techStacks?.length ? values.techStacks.join(', ') : undefined,
         githubUrl: this.selectedRole === 'DEVELOPER' ? values.githubUrl : undefined,
         organizationName: this.selectedRole === 'PROVIDER' ? values.organizationName : undefined,
-        websiteUrl: this.selectedRole === 'PROVIDER' ? values.websiteUrl : undefined,
-        providerType: this.selectedRole === 'PROVIDER' ? values.providerType : undefined,
-        supportEmail: this.selectedRole === 'PROVIDER' ? values.supportEmail : undefined,
-        baseApiUrl: this.selectedRole === 'PROVIDER' ? values.baseApiUrl : undefined,
-        authScheme: this.selectedRole === 'PROVIDER' ? values.authScheme : undefined,
-        hostingRegion: this.selectedRole === 'PROVIDER' ? values.hostingRegion : undefined,
-        defaultRateLimit: this.selectedRole === 'PROVIDER' ? values.defaultRateLimit : undefined,
-        slaTier: this.selectedRole === 'PROVIDER' ? values.slaTier : undefined,
+        websiteUrl: this.selectedRole === 'PROVIDER' && values.websiteUrl.trim() ? values.websiteUrl.trim() : undefined,
+        supportEmail: this.selectedRole === 'PROVIDER' && values.supportEmail.trim() ? values.supportEmail.trim() : undefined,
       })
       .subscribe({
         next: (res) => {

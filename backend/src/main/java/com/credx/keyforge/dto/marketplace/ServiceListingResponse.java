@@ -23,6 +23,8 @@ public record ServiceListingResponse(
         String sampleResponse,
         int rateLimitPerMinute,
         String pricingTier,
+        String billingUnit,
+        Double pricePerUnitUsd,
         boolean isActive,
         Instant createdAt,
         Integer maxExpiryDays,
@@ -53,6 +55,8 @@ public record ServiceListingResponse(
                 entity.getSampleResponse(),
                 entity.getRateLimitPerMinute(),
                 entity.getPricingTier(),
+                entity.getBillingUnit(),
+                entity.getPricePerUnitUsd(),
                 entity.isActive(),
                 entity.getCreatedAt(),
                 entity.getMaxExpiryDays() != null ? entity.getMaxExpiryDays() : 365,
@@ -92,7 +96,7 @@ public record ServiceListingResponse(
             return List.of(new DeclaredEndpointPermission(ownerRoute, defaultMethods));
         }
 
-        return List.of(new DeclaredEndpointPermission("/v1/invoke", List.of("POST")));
+        return List.of(new DeclaredEndpointPermission("/invoke", List.of("POST")));
     }
 
     private static String extractRouteFromUrl(String endpointUrl) {
