@@ -48,7 +48,6 @@ public record CreateServiceListingRequest(
         UpstreamAuthType upstreamAuthType,
         String upstreamHeaderName,
         String upstreamSecret,
-        ServiceStatus status,
-        Boolean isSandbox
+        ServiceStatus status
 ) {
 }

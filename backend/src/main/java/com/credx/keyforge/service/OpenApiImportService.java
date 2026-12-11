@@ -1,7 +1,6 @@
 package com.credx.keyforge.service;
 
 import com.credx.keyforge.dto.marketplace.DeclaredEndpointPermission;
-import com.credx.keyforge.dto.marketplace.EndpointOperationConfig;
 import com.credx.keyforge.dto.marketplace.OpenApiImportResponse;
 import com.credx.keyforge.exception.BadRequestException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -117,7 +116,6 @@ public class OpenApiImportService {
                 if (path == null || path.isBlank() || item == null) continue;
 
                 List<String> methods = new ArrayList<>();
-                Map<String, EndpointOperationConfig> opConfigs = new LinkedHashMap<>();
                 Map<String, Operation> opMap = new LinkedHashMap<>();
                 if (item.getGet() != null) opMap.put("GET", item.getGet());
                 if (item.getPost() != null) opMap.put("POST", item.getPost());
@@ -126,33 +124,19 @@ public class OpenApiImportService {
                 if (item.getDelete() != null) opMap.put("DELETE", item.getDelete());
 
                 for (Map.Entry<String, Operation> opEntry : opMap.entrySet()) {
-                    String methodName = opEntry.getKey();
-                    methods.add(methodName);
+                    methods.add(opEntry.getKey());
                     Operation op = opEntry.getValue();
-
-                    String reqSample = extractRequestExample(op);
-                    ResponseMatch successMatch = extractSuccessResponseExample(op);
-                    ResponseMatch errorMatch = extractErrorResponseExample(op);
-
-                    if (extractedRequestSample == null && reqSample != null) {
-                        extractedRequestSample = reqSample;
+                    if (extractedRequestSample == null) {
+                        extractedRequestSample = extractRequestExample(op);
                     }
-                    if (extractedResponseSample == null && successMatch.body() != null) {
-                        extractedResponseSample = successMatch.body();
+                    if (extractedResponseSample == null) {
+                        extractedResponseSample = extractResponseExample(op);
                     }
-
-                    opConfigs.put(methodName, new EndpointOperationConfig(
-                            reqSample,
-                            successMatch.body(),
-                            successMatch.statusCode() != null ? successMatch.statusCode() : ("POST".equals(methodName) ? 201 : 200),
-                            errorMatch.body(),
-                            errorMatch.statusCode() != null ? errorMatch.statusCode() : 400
-                    ));
                 }
 
                 if (!methods.isEmpty()) {
                     String cleanPath = path.startsWith("/") ? path : "/" + path;
-                    endpoints.add(new DeclaredEndpointPermission(cleanPath, methods, opConfigs));
+                    endpoints.add(new DeclaredEndpointPermission(cleanPath, methods));
                 }
             }
         }
@@ -180,43 +164,16 @@ public class OpenApiImportService {
         return serializeExample(media.getExample());
     }
 
-    private record ResponseMatch(Integer statusCode, String body) {}
-
-    private ResponseMatch extractSuccessResponseExample(Operation op) {
+    private String extractResponseExample(Operation op) {
         if (op == null || op.getResponses() == null) {
-            return new ResponseMatch(null, null);
+            return null;
         }
-        for (String code : List.of("200", "201", "202", "204")) {
-            var resp = op.getResponses().get(code);
-            if (resp != null) {
-                String body = null;
-                if (resp.getContent() != null && resp.getContent().get("application/json") != null) {
-                    body = serializeExample(resp.getContent().get("application/json").getExample());
-                }
-                return new ResponseMatch(Integer.parseInt(code), body);
-            }
-        }
-        return new ResponseMatch(null, null);
-    }
-
-    private ResponseMatch extractErrorResponseExample(Operation op) {
-        if (op == null || op.getResponses() == null) {
-            return new ResponseMatch(null, null);
-        }
-        for (Map.Entry<String, io.swagger.v3.oas.models.responses.ApiResponse> entry : op.getResponses().entrySet()) {
-            try {
-                int code = Integer.parseInt(entry.getKey().trim());
-                if (code >= 400 && code <= 599) {
-                    var resp = entry.getValue();
-                    String body = null;
-                    if (resp != null && resp.getContent() != null && resp.getContent().get("application/json") != null) {
-                        body = serializeExample(resp.getContent().get("application/json").getExample());
-                    }
-                    return new ResponseMatch(code, body);
-                }
-            } catch (NumberFormatException ignored) {}
-        }
-        return new ResponseMatch(null, null);
+        var resp = op.getResponses().get("200");
+        if (resp == null) resp = op.getResponses().get("201");
+        if (resp == null || resp.getContent() == null) return null;
+        var media = resp.getContent().get("application/json");
+        if (media == null) return null;
+        return serializeExample(media.getExample());
     }
 
     private String serializeExample(Object example) {

@@ -169,6 +169,32 @@ public class ApiKeyService {
         return new ApiKeyCreatedResponse(toResponse(newKey), generated.fullKey());
     }
 
+    @Transactional
+    public ApiKeyResponse reactivateApiKey(String userId, String apiKeyId) {
+        ApiKey apiKey = apiKeyRepository.findById(apiKeyId)
+                .orElseThrow(() -> new ResourceNotFoundException("API key not found"));
+
+        String orgId = apiKey.getProject().getOrganization().getId();
+        AuthenticatedUser actor = currentUserProvider.get();
+        if (actor.getRole() != com.credx.keyforge.entity.Role.ADMIN) {
+            accessService.requireRole(userId, orgId, MembershipRole.OWNER, MembershipRole.ADMIN);
+        }
+
+        if (apiKey.getStatus() == ApiKeyStatus.REVOKED) {
+            throw new ForbiddenOperationException("Revoked API keys cannot be reactivated");
+        }
+
+        apiKey.setStatus(ApiKeyStatus.ACTIVE);
+        apiKey.setBehavioralRiskScore(0);
+        apiKey.setCurrentWindowCount(0);
+        apiKey.setCurrentWindowStart(Instant.now());
+        apiKey = apiKeyRepository.save(apiKey);
+
+        writeAuditLog(orgId, "API_KEY_REACTIVATED", apiKey.getId(), "Reactivated suspended API key: " + apiKey.getName());
+
+        return ApiKeyResponse.from(apiKey);
+    }
+
     private void writeAuditLog(String organizationId, String action, String targetId, String details) {
         AuthenticatedUser actor = currentUserProvider.get();
         AuditLog log = AuditLog.builder()

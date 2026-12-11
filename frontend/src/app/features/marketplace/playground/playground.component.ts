@@ -11,12 +11,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MarketplaceService } from '../../../core/services/marketplace.service';
-import {
-  DeclaredEndpointPermission,
-  EndpointOperationConfig,
-  ServiceInvocationResponse,
-  ServiceListing,
-} from '../../../core/models/marketplace.model';
+import { DeclaredEndpointPermission, ServiceInvocationResponse, ServiceListing } from '../../../core/models/marketplace.model';
 
 @Component({
   selector: 'kf-playground',
@@ -76,7 +71,7 @@ import {
 
             <mat-form-field appearance="outline" class="kf-method-field">
               <mat-label>Method</mat-label>
-              <mat-select [(ngModel)]="selectedMethod" (selectionChange)="onMethodChange()">
+              <mat-select [(ngModel)]="selectedMethod">
                 <mat-option value="POST">POST</mat-option>
                 <mat-option value="GET">GET</mat-option>
                 <mat-option value="PUT">PUT</mat-option>
@@ -138,35 +133,27 @@ import {
             ></textarea>
           </mat-form-field>
 
-          @if (activeOperationExample().samplePayload || activeOperationExample().sampleResponse || activeOperationExample().sampleErrorResponse) {
+          @if (currentService()?.sampleResponse || currentService()?.sampleErrorResponse) {
             <div class="kf-docs-examples">
               <button type="button" class="kf-docs-toggle" (click)="showSampleDocs.set(!showSampleDocs())">
                 <mat-icon>{{ showSampleDocs() ? 'expand_less' : 'expand_more' }}</mat-icon>
-                <span>Provider Documentation Examples for {{ selectedMethod }} {{ selectedEndpoint }}</span>
+                <span>Provider Documentation Examples (Success & Error Formats)</span>
               </button>
 
               @if (showSampleDocs()) {
                 <div class="kf-docs-grid">
-                  @if (activeOperationExample().samplePayload) {
+                  @if (currentService()?.sampleResponse) {
                     <div class="kf-doc-card">
-                      <div class="kf-doc-card__head">Sample Request Payload (Provider Docs)</div>
-                      <pre class="kf-doc-pre"><code>{{ activeOperationExample().samplePayload }}</code></pre>
+                      <div class="kf-doc-card__head kf-doc-head--ok">Sample Success Response (Provider Docs)</div>
+                      <pre class="kf-doc-pre"><code>{{ currentService()?.sampleResponse }}</code></pre>
                     </div>
                   }
-                  @if (activeOperationExample().sampleResponse) {
-                    <div class="kf-doc-card">
-                      <div class="kf-doc-card__head kf-doc-head--ok">
-                        Sample Success Response (HTTP {{ activeOperationExample().successStatusCode || 200 }} — Provider Docs)
-                      </div>
-                      <pre class="kf-doc-pre"><code>{{ activeOperationExample().sampleResponse }}</code></pre>
-                    </div>
-                  }
-                  @if (activeOperationExample().sampleErrorResponse) {
+                  @if (currentService()?.sampleErrorResponse) {
                     <div class="kf-doc-card">
                       <div class="kf-doc-card__head kf-doc-head--err">
-                        Sample Error Response (HTTP {{ activeOperationExample().errorStatusCode || 400 }} — Provider Docs)
+                        Sample Error Response (HTTP {{ currentService()?.sampleErrorStatusCode || 400 }} — Provider Docs)
                       </div>
-                      <pre class="kf-doc-pre"><code>{{ activeOperationExample().sampleErrorResponse }}</code></pre>
+                      <pre class="kf-doc-pre"><code>{{ currentService()?.sampleErrorResponse }}</code></pre>
                     </div>
                   }
                 </div>
@@ -642,12 +629,7 @@ export class PlaygroundComponent implements OnInit {
       this.selectRoute(found);
     } else {
       this.selectedEndpoint = endpointPath;
-      this.applyMethodPayload();
     }
-  }
-
-  onMethodChange(): void {
-    this.applyMethodPayload();
   }
 
   selectRoute(ep: DeclaredEndpointPermission): void {
@@ -657,29 +639,16 @@ export class PlaygroundComponent implements OnInit {
     } else {
       this.selectedMethod = 'POST';
     }
-    this.applyMethodPayload();
-  }
-
-  private applyMethodPayload(): void {
-    const opCfg = this.getOperationConfigFor(this.selectedEndpoint, this.selectedMethod);
-    const upperMethod = (this.selectedMethod || 'POST').toUpperCase();
-
-    if (opCfg?.samplePayload && opCfg.samplePayload.trim()) {
-      this.payloadText = opCfg.samplePayload;
-      return;
-    }
-
-    if (upperMethod === 'GET' || upperMethod === 'DELETE') {
-      this.payloadText = '';
-      return;
-    }
 
     const customSample = this.currentService()?.samplePayload?.trim();
-    if (customSample) {
+    if (ep.endpoint.includes('models')) {
+      this.payloadText = '';
+      this.selectedMethod = 'GET';
+    } else if (customSample) {
       this.payloadText = customSample;
-    } else if (this.selectedEndpoint.includes('embeddings')) {
+    } else if (ep.endpoint.includes('embeddings')) {
       this.payloadText = JSON.stringify({ input: 'Sample text to generate vector embeddings' }, null, 2);
-    } else if (this.selectedEndpoint.includes('chat') || this.selectedEndpoint.includes('completions') || this.selectedEndpoint.includes('messages')) {
+    } else if (ep.endpoint.includes('chat') || ep.endpoint.includes('completions') || ep.endpoint.includes('messages')) {
       this.payloadText = JSON.stringify({
         model: this.currentService()?.name || 'mistral-7b',
         messages: [{ role: 'user', content: 'Hello world' }]
@@ -687,35 +656,6 @@ export class PlaygroundComponent implements OnInit {
     } else {
       this.payloadText = '{\n  "prompt": "Hello world"\n}';
     }
-  }
-
-  private getOperationConfigFor(endpointPath: string, method: string): EndpointOperationConfig | undefined {
-    const svc = this.currentService();
-    if (!svc?.declaredEndpoints) return undefined;
-    const ep = svc.declaredEndpoints.find((e) => e.endpoint.toLowerCase() === (endpointPath || '').toLowerCase());
-    return ep?.operationConfigs?.[(method || '').toUpperCase()];
-  }
-
-  activeOperationExample(): {
-    samplePayload?: string;
-    sampleResponse?: string;
-    successStatusCode?: number;
-    sampleErrorResponse?: string;
-    errorStatusCode?: number;
-  } {
-    const svc = this.currentService();
-    if (!svc) return {};
-    const opCfg = this.getOperationConfigFor(this.selectedEndpoint, this.selectedMethod);
-    const upperMethod = (this.selectedMethod || 'POST').toUpperCase();
-    const isReadOrDelete = upperMethod === 'GET' || upperMethod === 'DELETE';
-
-    return {
-      samplePayload: opCfg?.samplePayload || (isReadOrDelete ? undefined : svc.samplePayload),
-      sampleResponse: opCfg?.sampleResponse || svc.sampleResponse,
-      successStatusCode: opCfg?.successStatusCode ?? (upperMethod === 'POST' ? 201 : 200),
-      sampleErrorResponse: opCfg?.sampleErrorResponse || svc.sampleErrorResponse,
-      errorStatusCode: opCfg?.errorStatusCode ?? svc.sampleErrorStatusCode ?? 400,
-    };
   }
 
   onServiceChange(): void {
@@ -815,8 +755,6 @@ export class PlaygroundComponent implements OnInit {
     switch (code) {
       case 200: return '200 OK';
       case 201: return '201 Created';
-      case 202: return '202 Accepted';
-      case 204: return '204 No Content';
       case 400: return '400 Bad Request';
       case 401: return '401 Unauthorized';
       case 403: return '403 Forbidden';

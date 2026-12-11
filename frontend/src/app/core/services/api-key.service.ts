@@ -49,6 +49,10 @@ export class ApiKeyService {
     return this.http.post<void>(`${environment.apiBaseUrl}/keys/${apiKeyId}/revoke`, {});
   }
 
+  reactivate(apiKeyId: string): Observable<ApiKey> {
+    return this.http.post<ApiKey>(`${environment.apiBaseUrl}/keys/${apiKeyId}/reactivate`, {});
+  }
+
   /**
    * TODO: key rotation is not implemented on the backend yet - it currently
    * returns 501 Not Implemented. Wire this up once ApiKeyController#rotate

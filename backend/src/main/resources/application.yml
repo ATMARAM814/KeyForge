@@ -31,6 +31,7 @@ keyforge:
     expiration-ms: ${JWT_EXPIRATION_MS:86400000}
   security:
     encryption-key: ${CREDENTIAL_ENCRYPTION_KEY:${JWT_SECRET:this-is-a-dev-only-secret-key-please-override-in-prod-min-256-bits}}
+    trust-proxy-geo-headers: ${TRUST_PROXY_GEO_HEADERS:false}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4200}
   api-key:

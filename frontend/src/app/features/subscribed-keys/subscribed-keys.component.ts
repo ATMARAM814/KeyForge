@@ -105,6 +105,10 @@ import { MaskKeyPipe } from '../../shared/pipes/mask-key.pipe';
                     <button mat-button color="warn" class="kf-btn-revoke" (click)="revokeKey(key)">
                       Revoke
                     </button>
+                  } @else if (key.status === 'SUSPENDED') {
+                    <button mat-stroked-button class="kf-btn-playground" (click)="reactivateKey(key)">
+                      Reactivate
+                    </button>
                   }
                 </div>
               </td>
@@ -342,6 +346,18 @@ export class SubscribedKeysComponent implements OnInit {
       },
       error: () => {
         this.snackBar.open('Unable to revoke key', 'Dismiss', { duration: 3000 });
+      },
+    });
+  }
+
+  reactivateKey(key: ApiKey): void {
+    this.apiKeyService.reactivate(key.id).subscribe({
+      next: () => {
+        this.snackBar.open('API key reactivated successfully', undefined, { duration: 3000 });
+        this.loadKeys();
+      },
+      error: (err) => {
+        this.snackBar.open(err.error?.message || 'Unable to reactivate key', 'Dismiss', { duration: 3500 });
       },
     });
   }

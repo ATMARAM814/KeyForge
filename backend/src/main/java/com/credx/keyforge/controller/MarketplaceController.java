@@ -4,6 +4,7 @@ import com.credx.keyforge.dto.apikey.ApiKeyCreatedResponse;
 import com.credx.keyforge.dto.apikey.ApiKeyResponse;
 import com.credx.keyforge.dto.marketplace.*;
 import com.credx.keyforge.entity.ServiceCategory;
+import com.credx.keyforge.security.TrustedRegionResolver;
 import com.credx.keyforge.service.ConnectionTestService;
 import com.credx.keyforge.service.OpenApiImportService;
 import com.credx.keyforge.service.ServiceListingService;
@@ -25,6 +26,7 @@ public class MarketplaceController {
     private final ServiceListingService serviceListingService;
     private final OpenApiImportService openApiImportService;
     private final ConnectionTestService connectionTestService;
+    private final TrustedRegionResolver trustedRegionResolver;
 
     @GetMapping("/services")
     public ResponseEntity<List<ServiceListingResponse>> listServices(
@@ -57,12 +59,6 @@ public class MarketplaceController {
     public ResponseEntity<TestConnectionResponse> testConnection(
             @Valid @RequestBody TestConnectionRequest request) {
         return ResponseEntity.ok(connectionTestService.testConnection(request));
-    }
-
-    @PostMapping("/services/test-endpoint")
-    public ResponseEntity<TestEndpointResponse> testEndpoint(
-            @Valid @RequestBody TestEndpointRequest request) {
-        return ResponseEntity.ok(connectionTestService.testEndpoint(request));
     }
 
     @PostMapping("/services")
@@ -130,7 +126,6 @@ public class MarketplaceController {
             @RequestHeader("X-API-Key") String apiKeyHeader,
             @RequestBody(required = false) ServiceInvocationRequest request,
             jakarta.servlet.http.HttpServletRequest servletRequest,
-            @RequestHeader(value = "X-Region", required = false) String regionHeader,
             @RequestHeader(value = "X-App-ID", required = false) String appIdHeader,
             @RequestHeader(value = "X-Bundle-ID", required = false) String bundleIdHeader) {
         ServiceInvocationRequest req = request != null ? request : new ServiceInvocationRequest("{}");
@@ -141,6 +136,7 @@ public class MarketplaceController {
                 ? servletRequest.getHeader("Origin")
                 : servletRequest.getHeader("Referer");
         String appId = appIdHeader != null && !appIdHeader.isBlank() ? appIdHeader : bundleIdHeader;
-        return ResponseEntity.ok(serviceListingService.invokeService(id, apiKeyHeader, req, clientIp, origin, regionHeader, appId));
+        String resolvedRegion = trustedRegionResolver.resolveFromRequest(servletRequest, clientIp);
+        return ResponseEntity.ok(serviceListingService.invokeService(id, apiKeyHeader, req, clientIp, origin, resolvedRegion, appId));
     }
 }

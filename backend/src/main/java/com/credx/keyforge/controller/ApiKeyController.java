@@ -72,4 +72,10 @@ public class ApiKeyController {
         String userId = currentUserProvider.getUserId();
         return ResponseEntity.ok(apiKeyService.rotateApiKey(userId, apiKeyId));
     }
+
+    @PostMapping("/api/keys/{apiKeyId}/reactivate")
+    public ResponseEntity<ApiKeyResponse> reactivate(@PathVariable String apiKeyId) {
+        String userId = currentUserProvider.getUserId();
+        return ResponseEntity.ok(apiKeyService.reactivateApiKey(userId, apiKeyId));
+    }
 }

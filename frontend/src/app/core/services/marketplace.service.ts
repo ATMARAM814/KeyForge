@@ -12,8 +12,6 @@ import {
   SubscribeServiceRequest,
   TestConnectionRequest,
   TestConnectionResponse,
-  TestEndpointRequest,
-  TestEndpointResponse,
 } from '../models/marketplace.model';
 import { ApiKey, ApiKeyCreatedResponse } from '../models/api-key.model';
 
@@ -67,10 +65,6 @@ export class MarketplaceService {
 
   testConnection(payload: TestConnectionRequest): Observable<TestConnectionResponse> {
     return this.http.post<TestConnectionResponse>(`${this.baseUrl}/test-connection`, payload);
-  }
-
-  testEndpoint(payload: TestEndpointRequest): Observable<TestEndpointResponse> {
-    return this.http.post<TestEndpointResponse>(`${this.baseUrl}/test-endpoint`, payload);
   }
 
   deleteService(id: string): Observable<void> {

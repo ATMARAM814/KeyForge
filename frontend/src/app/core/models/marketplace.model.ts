@@ -27,30 +27,6 @@ export interface TestConnectionResponse {
   testedUrl: string;
   message: string;
 }
-
-export interface TestEndpointRequest {
-  serviceId?: string;
-  endpointUrl: string;
-  endpointPath: string;
-  method: string;
-  samplePayload?: string;
-  upstreamAuthType?: UpstreamAuthType;
-  upstreamHeaderName?: string;
-  upstreamSecret?: string;
-  isSandbox?: boolean;
-  confirmMutation?: boolean;
-}
-
-export interface TestEndpointResponse {
-  success: boolean;
-  statusCode?: number;
-  latencyMs: number;
-  method: string;
-  testedUrl: string;
-  responseBody: string;
-  truncated: boolean;
-  message: string;
-}
 export type ServiceCategory =
   | 'AI_LLM'
   | 'COMPUTER_VISION'
@@ -59,19 +35,10 @@ export type ServiceCategory =
   | 'REST_API'
   | 'UTILITY';
 
-export interface EndpointOperationConfig {
-  samplePayload?: string;
-  sampleResponse?: string;
-  successStatusCode?: number;
-  sampleErrorResponse?: string;
-  errorStatusCode?: number;
-}
-
 export interface DeclaredEndpointPermission {
   endpoint: string;
   methods: string[];
   name?: string;
-  operationConfigs?: Record<string, EndpointOperationConfig>;
 }
 
 export interface ServiceListing {
@@ -107,7 +74,6 @@ export interface ServiceListing {
   upstreamAuthType?: UpstreamAuthType;
   upstreamHeaderName?: string;
   hasUpstreamCredentials?: boolean;
-  isSandbox?: boolean;
 }
 
 export interface CreateServiceListingRequest {
@@ -137,7 +103,6 @@ export interface CreateServiceListingRequest {
   upstreamHeaderName?: string;
   upstreamSecret?: string;
   status?: ServiceStatus;
-  isSandbox?: boolean;
 }
 
 export interface ServiceInvocationResponse {

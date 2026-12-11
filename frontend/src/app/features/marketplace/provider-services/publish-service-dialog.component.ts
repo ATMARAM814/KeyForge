@@ -13,12 +13,10 @@ import { MarketplaceService } from '../../../core/services/marketplace.service';
 import {
   CreateServiceListingRequest,
   DeclaredEndpointPermission,
-  EndpointOperationConfig,
   ServiceCategory,
   ServiceListing,
   ServiceStatus,
   TestConnectionResponse,
-  TestEndpointResponse,
   UpstreamAuthType,
 } from '../../../core/models/marketplace.model';
 import { httpUrlValidator, optionalJsonValidator } from '../../../shared/utils/format.utils';
@@ -237,184 +235,24 @@ export interface PublishServiceDialogData {
           ></textarea>
         </mat-form-field>
 
-        <!-- Provider Declared Endpoints & Capabilities -->
+        <!-- Provider Declared Endpoints / Capabilities -->
         <div class="kf-policy-section">
           <div class="kf-section-header">
             <span class="material-icons-outlined">alt_route</span>
-            <strong>Declared Service Endpoints, Operation Samples & Testing</strong>
+            <strong>Declared Service Endpoints & Routes</strong>
           </div>
           <p class="kf-section-sub">
-            Configure request/response examples and run live tests per endpoint and HTTP method.
+            Declare or import endpoints from OpenAPI 3.0. Developers select from these routes when issuing keys.
           </p>
-
-          <label class="kf-check-label kf-sandbox-toggle">
-            <input type="checkbox" formControlName="isSandbox" />
-            <span>Designate as Test / Sandbox service (enables confirmed POST / PUT / DELETE endpoint testing)</span>
-          </label>
 
           <div class="kf-endpoints-list">
             @for (ep of declaredEndpoints; track ep.endpoint; let i = $index) {
-              <div class="kf-endpoint-group">
-                <div class="kf-endpoint-group__head">
-                  <code class="kf-ep-path">{{ ep.endpoint }}</code>
-                  <button mat-icon-button type="button" color="warn" (click)="removeEndpoint(i)" aria-label="Remove endpoint path">
-                    <mat-icon>delete_outline</mat-icon>
-                  </button>
-                </div>
-
-                @for (method of ep.methods; track method) {
-                  <div class="kf-op-block">
-                    <div class="kf-op-row">
-                      <span class="kf-ep-method-badge">{{ method }}</span>
-                      <code class="kf-op-route">{{ ep.endpoint }}</code>
-
-                      @if (hasOperationSamples(ep, method)) {
-                        <span class="kf-op-configured-dot">Configured</span>
-                      }
-
-                      <div class="kf-op-actions">
-                        <button
-                          mat-stroked-button
-                          type="button"
-                          class="kf-op-btn"
-                          (click)="toggleOperationEditor(ep.endpoint, method)"
-                        >
-                          {{ isOperationExpanded(ep.endpoint, method) ? 'Hide Examples' : 'Examples' }}
-                        </button>
-
-                        <button
-                          mat-stroked-button
-                          type="button"
-                          class="kf-op-btn"
-                          [disabled]="testingOperationKey() === getOpKey(ep.endpoint, method) || !form.controls.endpointUrl.value"
-                          (click)="runEndpointTest(ep, method)"
-                        >
-                          @if (testingOperationKey() === getOpKey(ep.endpoint, method)) {
-                            <mat-spinner diameter="14"></mat-spinner>
-                            <span>Testing...</span>
-                          } @else {
-                            <span>Test Endpoint</span>
-                          }
-                        </button>
-
-                        <button
-                          mat-icon-button
-                          type="button"
-                          class="kf-op-remove-btn"
-                          (click)="removeOperation(i, method)"
-                          aria-label="Remove method"
-                        >
-                          <mat-icon>close</mat-icon>
-                        </button>
-                      </div>
-                    </div>
-
-                    @if (isOperationExpanded(ep.endpoint, method)) {
-                      <div class="kf-op-editor">
-                        <div class="kf-op-field">
-                          <label class="kf-op-label">
-                            Sample Request Payload (JSON)
-                            @if (method === 'GET' || method === 'DELETE') {
-                              <span class="kf-op-opt">(Optional for {{ method }})</span>
-                            }
-                          </label>
-                          <textarea
-                            rows="3"
-                            class="kf-op-textarea kf-code-font"
-                            [ngModel]="getOperationConfig(ep, method).samplePayload || ''"
-                            (ngModelChange)="updateOperationField(ep, method, 'samplePayload', $event)"
-                            [ngModelOptions]="{standalone: true}"
-                            placeholder='{"title": "Sample request"}'
-                          ></textarea>
-                          @if (!isValidOptionalJson(getOperationConfig(ep, method).samplePayload)) {
-                            <span class="kf-op-err">Invalid JSON format</span>
-                          }
-                        </div>
-
-                        <div class="kf-op-split">
-                          <div class="kf-op-status-col">
-                            <label class="kf-op-label">Success HTTP Status</label>
-                            <input
-                              type="number"
-                              min="200"
-                              max="299"
-                              class="kf-small-input"
-                              [ngModel]="getOperationConfig(ep, method).successStatusCode ?? (method === 'POST' ? 201 : 200)"
-                              (ngModelChange)="updateOperationField(ep, method, 'successStatusCode', $event)"
-                              [ngModelOptions]="{standalone: true}"
-                            />
-                          </div>
-                          <div class="kf-op-json-col">
-                            <label class="kf-op-label">Sample Success Response (JSON)</label>
-                            <textarea
-                              rows="3"
-                              class="kf-op-textarea kf-code-font"
-                              [ngModel]="getOperationConfig(ep, method).sampleResponse || ''"
-                              (ngModelChange)="updateOperationField(ep, method, 'sampleResponse', $event)"
-                              [ngModelOptions]="{standalone: true}"
-                              placeholder='{"id": 1, "status": "ok"}'
-                            ></textarea>
-                            @if (!isValidOptionalJson(getOperationConfig(ep, method).sampleResponse)) {
-                              <span class="kf-op-err">Invalid JSON format</span>
-                            }
-                          </div>
-                        </div>
-
-                        <div class="kf-op-split">
-                          <div class="kf-op-status-col">
-                            <label class="kf-op-label">Error HTTP Status</label>
-                            <input
-                              type="number"
-                              min="400"
-                              max="599"
-                              class="kf-small-input"
-                              [ngModel]="getOperationConfig(ep, method).errorStatusCode ?? 400"
-                              (ngModelChange)="updateOperationField(ep, method, 'errorStatusCode', $event)"
-                              [ngModelOptions]="{standalone: true}"
-                            />
-                          </div>
-                          <div class="kf-op-json-col">
-                            <label class="kf-op-label">Sample Error Response (JSON)</label>
-                            <textarea
-                              rows="2"
-                              class="kf-op-textarea kf-code-font"
-                              [ngModel]="getOperationConfig(ep, method).sampleErrorResponse || ''"
-                              (ngModelChange)="updateOperationField(ep, method, 'sampleErrorResponse', $event)"
-                              [ngModelOptions]="{standalone: true}"
-                              placeholder='{"error": "bad_request", "message": "Validation failed"}'
-                            ></textarea>
-                            @if (!isValidOptionalJson(getOperationConfig(ep, method).sampleErrorResponse)) {
-                              <span class="kf-op-err">Invalid JSON format</span>
-                            }
-                          </div>
-                        </div>
-                      </div>
-                    }
-
-                    @if (endpointTestResults()[getOpKey(ep.endpoint, method)]; as res) {
-                      <div
-                        class="kf-conn-result kf-op-test-res"
-                        [class.kf-conn-result--ok]="res.success"
-                        [class.kf-conn-result--err]="!res.success"
-                      >
-                        <div class="kf-conn-result__top">
-                          <strong>{{ res.success ? 'Success' : 'Failed' }} · {{ res.method }}</strong>
-                          <div class="kf-conn-meta">
-                            @if (res.statusCode) {
-                              <span>HTTP {{ res.statusCode }}</span>
-                            }
-                            <span>{{ res.latencyMs }} ms</span>
-                          </div>
-                        </div>
-                        <div class="kf-conn-msg">{{ res.message }}</div>
-                        <div class="kf-conn-url"><code>{{ res.testedUrl }}</code></div>
-                        @if (res.responseBody) {
-                          <pre class="kf-op-res-body"><code>{{ res.responseBody }}</code></pre>
-                        }
-                      </div>
-                    }
-                  </div>
-                }
+              <div class="kf-endpoint-row">
+                <span class="kf-ep-method-badge">{{ ep.methods.join(', ') }}</span>
+                <code class="kf-ep-path">{{ ep.endpoint }}</code>
+                <button mat-icon-button type="button" color="warn" (click)="removeEndpoint(i)" aria-label="Remove endpoint">
+                  <mat-icon>close</mat-icon>
+                </button>
               </div>
             }
           </div>
@@ -425,14 +263,14 @@ export interface PublishServiceDialogData {
               class="kf-small-input"
               [(ngModel)]="newEndpointPath"
               [ngModelOptions]="{standalone: true}"
-              placeholder="/posts"
+              placeholder="/api/resource"
             />
             <select class="kf-small-select" [(ngModel)]="newEndpointMethod" [ngModelOptions]="{standalone: true}">
-              <option value="GET">GET</option>
               <option value="POST">POST</option>
+              <option value="GET">GET</option>
+              <option value="GET,POST">GET & POST</option>
               <option value="PUT">PUT</option>
               <option value="DELETE">DELETE</option>
-              <option value="GET,POST">GET & POST</option>
             </select>
             <button mat-stroked-button type="button" (click)="addEndpoint()">
               <mat-icon>add</mat-icon>
@@ -877,163 +715,6 @@ export interface PublishServiceDialogData {
       padding: 12px 24px;
       gap: 8px;
     }
-
-    .kf-sandbox-toggle {
-      margin-bottom: 10px;
-      font-size: 12.5px;
-    }
-
-    .kf-endpoint-group {
-      background: #ffffff;
-      border: 1px solid #e4e4e7;
-      border-radius: 6px;
-      padding: 8px 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .kf-endpoint-group__head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      border-bottom: 1px solid #f4f4f5;
-      padding-bottom: 4px;
-    }
-
-    .kf-op-block {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      padding-left: 4px;
-    }
-
-    .kf-op-row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .kf-op-route {
-      font-size: 12px;
-      color: #52525b;
-      flex: 1;
-      min-width: 100px;
-    }
-
-    .kf-op-configured-dot {
-      font-size: 10.5px;
-      font-weight: 600;
-      padding: 1px 6px;
-      border-radius: 4px;
-      background: #f0fdf4;
-      color: #166534;
-      border: 1px solid #bbf7d0;
-    }
-
-    .kf-op-actions {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .kf-op-btn {
-      height: 28px !important;
-      font-size: 11.5px !important;
-      padding: 0 10px !important;
-      min-width: auto !important;
-    }
-
-    .kf-op-remove-btn {
-      width: 28px !important;
-      height: 28px !important;
-      color: #71717a;
-    }
-
-    .kf-op-editor {
-      background: #fafafa;
-      border: 1px solid #e4e4e7;
-      border-radius: 6px;
-      padding: 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .kf-op-field {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-
-    .kf-op-label {
-      font-size: 11.5px;
-      font-weight: 600;
-      color: #3f3f46;
-    }
-
-    .kf-op-opt {
-      font-weight: 400;
-      color: #71717a;
-    }
-
-    .kf-op-textarea {
-      width: 100%;
-      padding: 7px 9px;
-      border: 1px solid #d4d4d8;
-      border-radius: 6px;
-      background: #ffffff;
-      font-size: 12px;
-      line-height: 1.45;
-      resize: vertical;
-    }
-
-    .kf-op-split {
-      display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-
-    .kf-op-status-col {
-      width: 130px;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-
-    .kf-op-json-col {
-      flex: 1;
-      min-width: 220px;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-
-    .kf-op-err {
-      font-size: 11px;
-      color: #dc2626;
-      font-weight: 500;
-    }
-
-    .kf-op-test-res {
-      margin-top: 2px;
-    }
-
-    .kf-op-res-body {
-      margin: 6px 0 0 0;
-      padding: 8px;
-      background: #ffffff;
-      border: 1px solid #e4e4e7;
-      border-radius: 4px;
-      font-size: 11px;
-      line-height: 1.45;
-      max-height: 150px;
-      overflow-y: auto;
-      white-space: pre-wrap;
-      word-break: break-word;
-      color: #18181b;
-    }
   `],
 })
 export class PublishServiceDialogComponent {
@@ -1051,9 +732,6 @@ export class PublishServiceDialogComponent {
   importingSpec = signal(false);
   testingConnection = signal(false);
   connectionResult = signal<TestConnectionResponse | null>(null);
-  testingOperationKey = signal<string | null>(null);
-  endpointTestResults = signal<Record<string, TestEndpointResponse>>({});
-  expandedOperations = signal<Record<string, boolean>>({});
 
   newEndpointPath = '';
   newEndpointMethod = 'POST';
@@ -1089,7 +767,6 @@ export class PublishServiceDialogComponent {
     sampleErrorStatusCode: [400 as number | null, [Validators.min(400), Validators.max(599)]],
     sampleErrorResponse: ['', [optionalJsonValidator]],
     documentation: [''],
-    isSandbox: [false],
   });
 
   constructor(@Optional() @Inject(MAT_DIALOG_DATA) data?: PublishServiceDialogData) {
@@ -1124,14 +801,12 @@ export class PublishServiceDialogComponent {
         sampleErrorStatusCode: svc.sampleErrorStatusCode ?? 400,
         sampleErrorResponse: svc.sampleErrorResponse || '',
         documentation: svc.documentation || '',
-        isSandbox: !!svc.isSandbox,
       });
 
       if (svc.declaredEndpoints && svc.declaredEndpoints.length > 0) {
         this.declaredEndpoints = svc.declaredEndpoints.map((ep) => ({
           endpoint: ep.endpoint,
           methods: [...(ep.methods || [])],
-          operationConfigs: ep.operationConfigs ? this.cloneOperationConfigs(ep.operationConfigs) : undefined,
         }));
       }
 
@@ -1210,7 +885,6 @@ export class PublishServiceDialogComponent {
           this.declaredEndpoints = imported.declaredEndpoints.map((ep) => ({
             endpoint: ep.endpoint,
             methods: [...(ep.methods || [])],
-            operationConfigs: ep.operationConfigs ? this.cloneOperationConfigs(ep.operationConfigs) : undefined,
           }));
         }
         this.snackBar.open(
@@ -1305,202 +979,18 @@ export class PublishServiceDialogComponent {
     if (!this.newEndpointPath.trim()) return;
     let path = this.newEndpointPath.trim();
     if (!path.startsWith('/')) path = '/' + path;
-    const methods = (this.newEndpointMethod.includes(',')
+    const methods = this.newEndpointMethod.includes(',')
       ? this.newEndpointMethod.split(',')
-      : [this.newEndpointMethod]
-    ).map((m) => m.trim().toUpperCase());
-
-    const existing = this.declaredEndpoints.find((e) => e.endpoint.toLowerCase() === path.toLowerCase());
-    if (existing) {
-      for (const m of methods) {
-        if (!existing.methods.includes(m)) {
-          existing.methods.push(m);
-        }
-      }
-    } else {
-      this.declaredEndpoints.push({
-        endpoint: path,
-        methods,
-      });
-    }
+      : [this.newEndpointMethod];
+    this.declaredEndpoints.push({
+      endpoint: path,
+      methods,
+    });
     this.newEndpointPath = '';
   }
 
   removeEndpoint(index: number): void {
     this.declaredEndpoints.splice(index, 1);
-  }
-
-  removeOperation(epIndex: number, method: string): void {
-    const ep = this.declaredEndpoints[epIndex];
-    if (!ep) return;
-    ep.methods = ep.methods.filter((m) => m !== method);
-    if (ep.operationConfigs) {
-      delete ep.operationConfigs[method];
-    }
-    if (ep.methods.length === 0) {
-      this.declaredEndpoints.splice(epIndex, 1);
-    }
-  }
-
-  getOpKey(endpoint: string, method: string): string {
-    return `${endpoint}::${method.toUpperCase()}`;
-  }
-
-  isOperationExpanded(endpoint: string, method: string): boolean {
-    return !!this.expandedOperations()[this.getOpKey(endpoint, method)];
-  }
-
-  toggleOperationEditor(endpoint: string, method: string): void {
-    const key = this.getOpKey(endpoint, method);
-    this.expandedOperations.update((map) => ({ ...map, [key]: !map[key] }));
-  }
-
-  getOperationConfig(ep: DeclaredEndpointPermission, method: string): EndpointOperationConfig {
-    return ep.operationConfigs?.[method.toUpperCase()] ?? {};
-  }
-
-  hasOperationSamples(ep: DeclaredEndpointPermission, method: string): boolean {
-    const cfg = ep.operationConfigs?.[method.toUpperCase()];
-    if (!cfg) return false;
-    return !!(cfg.samplePayload?.trim() || cfg.sampleResponse?.trim() || cfg.sampleErrorResponse?.trim());
-  }
-
-  updateOperationField(
-    ep: DeclaredEndpointPermission,
-    method: string,
-    field: keyof EndpointOperationConfig,
-    value: any
-  ): void {
-    if (!ep.operationConfigs) {
-      ep.operationConfigs = {};
-    }
-    const key = method.toUpperCase();
-    const current = ep.operationConfigs[key] ? { ...ep.operationConfigs[key] } : {};
-    if (field === 'successStatusCode' || field === 'errorStatusCode') {
-      const parsed = value === '' || value === null || value === undefined ? undefined : Number(value);
-      current[field] = Number.isNaN(parsed as number) ? undefined : parsed;
-    } else {
-      current[field] = value;
-    }
-    ep.operationConfigs[key] = current;
-  }
-
-  isValidOptionalJson(raw?: string): boolean {
-    if (!raw || !raw.trim()) return true;
-    try {
-      JSON.parse(raw.trim());
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  runEndpointTest(ep: DeclaredEndpointPermission, method: string): void {
-    const endpointCtrl = this.form.controls.endpointUrl;
-    if (endpointCtrl.invalid || !endpointCtrl.value.trim()) {
-      endpointCtrl.markAsTouched();
-      this.snackBar.open('Enter a valid Base Endpoint URL before testing endpoints.', 'Dismiss', { duration: 3000 });
-      return;
-    }
-
-    const upperMethod = method.toUpperCase();
-    const isMutating = upperMethod === 'POST' || upperMethod === 'PUT' || upperMethod === 'DELETE';
-    const raw = this.form.getRawValue();
-
-    if (isMutating && !raw.isSandbox) {
-      this.snackBar.open(
-        `${upperMethod} testing is restricted to Test / Sandbox services. Check the Sandbox designation above first.`,
-        'Dismiss',
-        { duration: 4000 }
-      );
-      return;
-    }
-
-    let confirmMutation = false;
-    if (isMutating) {
-      const confirmed = window.confirm(
-        `Confirm Live ${upperMethod} Request\n\nTarget: ${ep.endpoint}\n\nThis will send a real ${upperMethod} HTTP request to your upstream server, which may modify upstream data. Continue?`
-      );
-      if (!confirmed) {
-        return;
-      }
-      confirmMutation = true;
-    }
-
-    const opConfig = this.getOperationConfig(ep, upperMethod);
-    const opKey = this.getOpKey(ep.endpoint, upperMethod);
-    this.testingOperationKey.set(opKey);
-
-    this.marketplaceService
-      .testEndpoint({
-        serviceId: this.existingServiceId,
-        endpointUrl: raw.endpointUrl.trim(),
-        endpointPath: ep.endpoint,
-        method: upperMethod,
-        samplePayload: (upperMethod === 'POST' || upperMethod === 'PUT') ? (opConfig.samplePayload?.trim() || undefined) : undefined,
-        upstreamAuthType: raw.upstreamAuthType,
-        upstreamHeaderName: raw.upstreamAuthType === 'API_KEY' ? raw.upstreamHeaderName.trim() : undefined,
-        upstreamSecret: raw.upstreamSecret.trim() || undefined,
-        isSandbox: raw.isSandbox,
-        confirmMutation,
-      })
-      .subscribe({
-        next: (res) => {
-          this.testingOperationKey.set(null);
-          this.endpointTestResults.update((m) => ({ ...m, [opKey]: res }));
-        },
-        error: (err) => {
-          this.testingOperationKey.set(null);
-          this.endpointTestResults.update((m) => ({
-            ...m,
-            [opKey]: {
-              success: false,
-              latencyMs: 0,
-              method: upperMethod,
-              testedUrl: `${raw.endpointUrl.trim()}${ep.endpoint}`,
-              responseBody: '',
-              truncated: false,
-              message: err.error?.message || 'Endpoint test failed or was blocked.',
-            },
-          }));
-        },
-      });
-  }
-
-  private cloneOperationConfigs(
-    configs: Record<string, EndpointOperationConfig>
-  ): Record<string, EndpointOperationConfig> {
-    const out: Record<string, EndpointOperationConfig> = {};
-    for (const [k, v] of Object.entries(configs)) {
-      out[k] = { ...v };
-    }
-    return out;
-  }
-
-  private validateOperationConfigs(): string | null {
-    for (const ep of this.declaredEndpoints) {
-      if (!ep.operationConfigs) continue;
-      for (const method of ep.methods) {
-        const cfg = ep.operationConfigs[method.toUpperCase()];
-        if (!cfg) continue;
-        if (!this.isValidOptionalJson(cfg.samplePayload)) {
-          return `${method} ${ep.endpoint}: Sample Request Payload is not valid JSON.`;
-        }
-        if (!this.isValidOptionalJson(cfg.sampleResponse)) {
-          return `${method} ${ep.endpoint}: Sample Success Response is not valid JSON.`;
-        }
-        if (!this.isValidOptionalJson(cfg.sampleErrorResponse)) {
-          return `${method} ${ep.endpoint}: Sample Error Response is not valid JSON.`;
-        }
-        if (cfg.successStatusCode != null && (cfg.successStatusCode < 200 || cfg.successStatusCode > 299)) {
-          return `${method} ${ep.endpoint}: Success HTTP status code must be 200–299.`;
-        }
-        if (cfg.errorStatusCode != null && (cfg.errorStatusCode < 400 || cfg.errorStatusCode > 599)) {
-          return `${method} ${ep.endpoint}: Error HTTP status code must be 400–599.`;
-        }
-      }
-    }
-    return null;
   }
 
   submit(): void {
@@ -1510,11 +1000,6 @@ export class PublishServiceDialogComponent {
   submitWithStatus(targetStatus: ServiceStatus): void {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
-      return;
-    }
-    const opError = this.validateOperationConfigs();
-    if (opError) {
-      this.snackBar.open(opError, 'Dismiss', { duration: 4500 });
       return;
     }
 
@@ -1546,7 +1031,6 @@ export class PublishServiceDialogComponent {
       upstreamHeaderName: raw.upstreamAuthType === 'API_KEY' ? raw.upstreamHeaderName.trim() : undefined,
       upstreamSecret: raw.upstreamSecret.trim() || undefined,
       status: targetStatus,
-      isSandbox: raw.isSandbox,
     };
 
     const obs$ = this.existingServiceId

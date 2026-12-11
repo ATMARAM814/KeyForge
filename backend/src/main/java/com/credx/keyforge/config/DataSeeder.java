@@ -47,10 +47,7 @@ public class DataSeeder implements CommandLineRunner {
             jdbcTemplate.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS default_rate_limit INT");
             jdbcTemplate.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS sla_tier VARCHAR(100)");
             jdbcTemplate.execute("ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS service_id VARCHAR(36)");
-            jdbcTemplate.execute("ALTER TABLE service_listings ADD COLUMN IF NOT EXISTS declared_endpoints TEXT");
-            jdbcTemplate.execute("ALTER TABLE service_listings ALTER COLUMN declared_endpoints TYPE TEXT");
-            jdbcTemplate.execute("ALTER TABLE service_listings ADD COLUMN IF NOT EXISTS is_sandbox BOOLEAN DEFAULT FALSE");
-            jdbcTemplate.execute("UPDATE service_listings SET is_sandbox = FALSE WHERE is_sandbox IS NULL");
+            jdbcTemplate.execute("ALTER TABLE service_listings ADD COLUMN IF NOT EXISTS declared_endpoints VARCHAR(3000)");
             jdbcTemplate.execute("ALTER TABLE service_listings ADD COLUMN IF NOT EXISTS billing_unit VARCHAR(40)");
             jdbcTemplate.execute("ALTER TABLE service_listings ADD COLUMN IF NOT EXISTS price_per_unit_usd DOUBLE PRECISION");
             jdbcTemplate.execute("ALTER TABLE service_listings ADD COLUMN IF NOT EXISTS sample_error_response VARCHAR(2000)");

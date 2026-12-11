@@ -47,13 +47,12 @@ public class ApiKeyValidationService {
             // missed (e.g. prefix length mismatch) - this still requires the
             // full key to match a stored hash exactly.
             String hashed = apiKeyGenerator.sha256(presentedKey);
-            return apiKeyRepository.findByHashedKey(hashed).filter(this::isUsable);
+            return apiKeyRepository.findByHashedKey(hashed);
         }
 
         String hashed = apiKeyGenerator.sha256(presentedKey);
         return candidates.stream()
                 .filter(k -> apiKeyGenerator.matches(presentedKey, k.getHashedKey()) || k.getHashedKey().equals(hashed))
-                .filter(this::isUsable)
                 .findFirst();
     }
 

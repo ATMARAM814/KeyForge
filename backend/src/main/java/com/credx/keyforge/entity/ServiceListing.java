@@ -122,18 +122,11 @@ public class ServiceListing {
     private String allowedModels;
 
     /**
-     * JSON-serialized list of endpoints, methods, and per-operation sample configs declared by the Provider.
+     * JSON-serialized list of endpoints and methods declared by the Provider.
+     * e.g. [{"endpoint":"/v1/chat/completions","methods":["POST"]}]
      */
-    @Column(name = "declared_endpoints", columnDefinition = "TEXT")
+    @Column(name = "declared_endpoints", length = 3000)
     private String declaredEndpoints;
-
-    @Column(name = "is_sandbox")
-    @Builder.Default
-    private Boolean isSandbox = false;
-
-    public boolean isSandbox() {
-        return Boolean.TRUE.equals(isSandbox);
-    }
 
     @Column(name = "health_check_path", length = 500)
     private String healthCheckPath;

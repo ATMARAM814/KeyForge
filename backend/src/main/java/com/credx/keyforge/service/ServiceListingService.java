@@ -4,7 +4,6 @@ import com.credx.keyforge.dto.apikey.ApiKeyCreatedResponse;
 import com.credx.keyforge.dto.apikey.ApiKeyResponse;
 import com.credx.keyforge.dto.marketplace.CreateServiceListingRequest;
 import com.credx.keyforge.dto.marketplace.DeclaredEndpointPermission;
-import com.credx.keyforge.dto.marketplace.EndpointOperationConfig;
 import com.credx.keyforge.dto.marketplace.ServiceInvocationRequest;
 import com.credx.keyforge.dto.marketplace.ServiceInvocationResponse;
 import com.credx.keyforge.dto.marketplace.ServiceListingResponse;
@@ -14,6 +13,7 @@ import com.credx.keyforge.exception.ResourceNotFoundException;
 import com.credx.keyforge.repository.*;
 import com.credx.keyforge.security.AuthenticatedUser;
 import com.credx.keyforge.security.CurrentUserProvider;
+import com.credx.keyforge.security.TrustedRegionResolver;
 import com.credx.keyforge.util.ApiKeyGenerator;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -211,7 +211,6 @@ public class ServiceListingService {
                 .upstreamSecretEncrypted(encryptedSecret)
                 .status(targetStatus)
                 .isActive(targetStatus == ServiceStatus.PUBLISHED)
-                .isSandbox(Boolean.TRUE.equals(request.isSandbox()))
                 .maxExpiryDays(request.maxExpiryDays() != null ? request.maxExpiryDays() : 365)
                 .allowNeverExpires(Boolean.TRUE.equals(request.allowNeverExpires()))
                 .requireIpAllowlistForProduction(Boolean.TRUE.equals(request.requireIpAllowlistForProduction()))
@@ -310,7 +309,6 @@ public class ServiceListingService {
         listing.setUpstreamAuthType(authType);
         listing.setUpstreamHeaderName(headerName);
         listing.setUpstreamSecretEncrypted(encryptedSecret);
-        listing.setIsSandbox(Boolean.TRUE.equals(request.isSandbox()));
 
         if (request.status() != null) {
             listing.setStatus(request.status());
@@ -489,16 +487,50 @@ public class ServiceListingService {
             }
         }
 
-        // 3. Rate Limit & Approval Flow
+        // 3. Rate Limit, Baseline Validation & Approval Flow
         int defaultLimit = service.getDefaultRateLimit() > 0 ? service.getDefaultRateLimit() : service.getRateLimitPerMinute();
+        int maxProviderCeiling = service.getMaxRateLimit() > 0 ? service.getMaxRateLimit() : Math.max(defaultLimit * 5, 1000);
         int activeLimit = defaultLimit;
         String approvalStatus = "APPROVED";
         Integer requestedRate = (request != null) ? request.requestedRateLimit() : null;
         String requestedReason = (request != null) ? request.requestedRateLimitReason() : null;
 
-        if (requestedRate != null && requestedRate > defaultLimit) {
-            activeLimit = defaultLimit; // Enforced limit stays at provider default until approved
-            approvalStatus = "PENDING_APPROVAL";
+        if (requestedRate != null) {
+            if (requestedRate <= 0) {
+                throw new BadRequestException("Requested rate limit must be a positive number.");
+            }
+            if (requestedRate > maxProviderCeiling) {
+                throw new BadRequestException(
+                        "Requested rate limit (" + requestedRate + " req/min) exceeds provider maximum allowed ceiling (" + maxProviderCeiling + " req/min)."
+                );
+            }
+            if (requestedRate > defaultLimit) {
+                activeLimit = defaultLimit; // Enforced limit stays at provider default until approved
+                approvalStatus = "PENDING_APPROVAL";
+            }
+        }
+
+        int approvedBaselineCeiling = (requestedRate != null && requestedRate > defaultLimit) ? requestedRate : defaultLimit;
+        if (request != null && request.expectedPeakPerMinute() != null) {
+            if (request.expectedPeakPerMinute() <= 0) {
+                throw new BadRequestException("Expected peak requests per minute must be greater than zero.");
+            }
+            if (request.expectedPeakPerMinute() > approvedBaselineCeiling) {
+                throw new BadRequestException(
+                        "Declared expected peak (" + request.expectedPeakPerMinute() + " req/min) exceeds the approved/requested provider limit (" + approvedBaselineCeiling + " req/min)."
+                );
+            }
+        }
+        if (request != null && request.expectedRequestsPerDay() != null) {
+            if (request.expectedRequestsPerDay() <= 0) {
+                throw new BadRequestException("Expected daily requests must be greater than zero.");
+            }
+            long maxDailyCapacity = (long) approvedBaselineCeiling * 1440L;
+            if (request.expectedRequestsPerDay() > maxDailyCapacity) {
+                throw new BadRequestException(
+                        "Declared expected daily requests (" + request.expectedRequestsPerDay() + ") exceeds maximum possible capacity (" + maxDailyCapacity + " requests/day at " + approvedBaselineCeiling + " req/min)."
+                );
+            }
         }
 
         // 4. Allowed Endpoints (validated against provider's resolved declared endpoints)
@@ -709,7 +741,7 @@ public class ServiceListingService {
                 appId,
                 targetPath,
                 httpMethod,
-                region != null ? region : "US",
+                region != null ? region : TrustedRegionResolver.UNKNOWN_REGION,
                 true // isConsoleTest: enables interactive console testing without transport mismatch failure
         );
 
@@ -726,20 +758,15 @@ public class ServiceListingService {
             throw new GatewayPolicyException(enforcement.httpStatus(), enforcement.errorCode(), enforcement.errorMessage());
         }
 
-        EndpointOperationConfig opConfig = resolveOperationConfig(service, targetPath, httpMethod);
-        int responseStatusCode = (opConfig != null && opConfig.successStatusCode() != null)
-                ? opConfig.successStatusCode()
-                : 200;
-
         usageLoggingService.recordUsage(
                 apiKey,
                 targetPath,
                 httpMethod,
-                responseStatusCode,
+                200,
                 latency
         );
 
-        Object responseData = buildSimulatedResponse(service, opConfig, request != null ? request.payload() : null, httpMethod, targetPath);
+        Object responseData = buildSimulatedResponse(service, request != null ? request.payload() : null, httpMethod, targetPath);
 
         Map<String, Object> metrics = Map.of(
                 "tokensUsed", (int) (Math.random() * 120) + 40,
@@ -751,7 +778,7 @@ public class ServiceListingService {
         );
 
         return new ServiceInvocationResponse(
-                responseStatusCode,
+                200,
                 latency,
                 service.getName(),
                 service.getCategory().name(),
@@ -761,32 +788,7 @@ public class ServiceListingService {
         );
     }
 
-    private EndpointOperationConfig resolveOperationConfig(ServiceListing service, String targetPath, String httpMethod) {
-        if (service == null || targetPath == null || httpMethod == null) {
-            return null;
-        }
-        String cleanMethod = httpMethod.trim().toUpperCase(Locale.ROOT);
-        List<DeclaredEndpointPermission> endpoints = ServiceListingResponse.resolveEffectiveEndpoints(service);
-        for (DeclaredEndpointPermission ep : endpoints) {
-            if (ep.endpoint() != null && ep.endpoint().equalsIgnoreCase(targetPath.trim()) && ep.operationConfigs() != null) {
-                EndpointOperationConfig cfg = ep.operationConfigs().get(cleanMethod);
-                if (cfg != null) {
-                    return cfg;
-                }
-            }
-        }
-        return null;
-    }
-
-    private Object buildSimulatedResponse(ServiceListing service, EndpointOperationConfig opConfig, String inputPayload, String httpMethod, String targetPath) {
-        if (opConfig != null && opConfig.sampleResponse() != null && !opConfig.sampleResponse().isBlank()) {
-            try {
-                return objectMapper.readValue(opConfig.sampleResponse(), Object.class);
-            } catch (Exception ignored) {
-                return Map.of("rawOutput", opConfig.sampleResponse());
-            }
-        }
-
+    private Object buildSimulatedResponse(ServiceListing service, String inputPayload, String httpMethod, String targetPath) {
         if (service.getSampleResponse() != null && !service.getSampleResponse().isBlank()
                 && !(httpMethod != null && "GET".equalsIgnoreCase(httpMethod) && targetPath != null && targetPath.contains("models"))) {
             try {
@@ -958,7 +960,7 @@ public class ServiceListingService {
     }
 
     public static String normalizeEndpointsWithMapper(ObjectMapper objectMapper, List<DeclaredEndpointPermission> endpoints, ServiceCategory category, String baseEndpointUrl) {
-        Map<String, DeclaredEndpointPermission> mergedByPath = new LinkedHashMap<>();
+        List<DeclaredEndpointPermission> normalized = new ArrayList<>();
 
         if (endpoints != null && !endpoints.isEmpty()) {
             for (DeclaredEndpointPermission ep : endpoints) {
@@ -966,44 +968,19 @@ public class ServiceListingService {
                 String path = ep.endpoint().trim();
                 if (!path.startsWith("/")) path = "/" + path;
 
-                DeclaredEndpointPermission existing = mergedByPath.get(path.toLowerCase(Locale.ROOT));
-                List<String> methods = existing != null ? new ArrayList<>(existing.methods()) : new ArrayList<>();
+                List<String> methods = new ArrayList<>();
                 if (ep.methods() != null && !ep.methods().isEmpty()) {
                     for (String m : ep.methods()) {
-                        String clean = m.trim().toUpperCase(Locale.ROOT);
-                        if (!clean.isEmpty() && !methods.contains(clean)) {
-                            methods.add(clean);
-                        }
+                        String clean = m.trim().toUpperCase();
+                        if (!methods.contains(clean)) methods.add(clean);
                     }
                 }
                 if (methods.isEmpty()) {
                     methods.add(path.contains("model") || path.contains("health") ? "GET" : "POST");
                 }
-
-                Map<String, EndpointOperationConfig> opConfigs = existing != null && existing.operationConfigs() != null
-                        ? new LinkedHashMap<>(existing.operationConfigs())
-                        : new LinkedHashMap<>();
-
-                if (ep.operationConfigs() != null) {
-                    for (Map.Entry<String, EndpointOperationConfig> entry : ep.operationConfigs().entrySet()) {
-                        String methodKey = entry.getKey() != null ? entry.getKey().trim().toUpperCase(Locale.ROOT) : "";
-                        if (!methods.contains(methodKey)) continue;
-                        EndpointOperationConfig cfg = sanitizeAndValidateOperationConfig(objectMapper, path, methodKey, entry.getValue());
-                        if (cfg != null) {
-                            opConfigs.put(methodKey, cfg);
-                        }
-                    }
-                }
-
-                String finalPath = existing != null ? existing.endpoint() : path;
-                mergedByPath.put(
-                        path.toLowerCase(Locale.ROOT),
-                        new DeclaredEndpointPermission(finalPath, methods, opConfigs.isEmpty() ? null : opConfigs)
-                );
+                normalized.add(new DeclaredEndpointPermission(path, methods));
             }
         }
-
-        List<DeclaredEndpointPermission> normalized = new ArrayList<>(mergedByPath.values());
 
         // If no endpoints were provided, dynamically generate standard endpoints based on category
         if (normalized.isEmpty()) {
@@ -1030,47 +1007,6 @@ public class ServiceListingService {
             return objectMapper.writeValueAsString(normalized);
         } catch (Exception e) {
             return "[]";
-        }
-    }
-
-    private static EndpointOperationConfig sanitizeAndValidateOperationConfig(
-            ObjectMapper mapper,
-            String path,
-            String method,
-            EndpointOperationConfig cfg
-    ) {
-        if (cfg == null) return null;
-
-        String samplePayload = (cfg.samplePayload() != null && !cfg.samplePayload().isBlank()) ? cfg.samplePayload().trim() : null;
-        String sampleResponse = (cfg.sampleResponse() != null && !cfg.sampleResponse().isBlank()) ? cfg.sampleResponse().trim() : null;
-        String sampleErrorResponse = (cfg.sampleErrorResponse() != null && !cfg.sampleErrorResponse().isBlank()) ? cfg.sampleErrorResponse().trim() : null;
-
-        validateStaticJson(mapper, samplePayload, method + " " + path + " Sample Request Payload");
-        validateStaticJson(mapper, sampleResponse, method + " " + path + " Sample Success Response");
-        validateStaticJson(mapper, sampleErrorResponse, method + " " + path + " Sample Error Response");
-
-        Integer successCode = cfg.successStatusCode();
-        if (successCode != null && (successCode < 200 || successCode > 299)) {
-            throw new BadRequestException(method + " " + path + " success HTTP status code must be between 200 and 299.");
-        }
-        Integer errorCode = cfg.errorStatusCode();
-        if (errorCode != null && (errorCode < 400 || errorCode > 599)) {
-            throw new BadRequestException(method + " " + path + " error HTTP status code must be between 400 and 599.");
-        }
-
-        if (samplePayload == null && sampleResponse == null && sampleErrorResponse == null
-                && successCode == null && errorCode == null) {
-            return null;
-        }
-        return new EndpointOperationConfig(samplePayload, sampleResponse, successCode, sampleErrorResponse, errorCode);
-    }
-
-    private static void validateStaticJson(ObjectMapper mapper, String rawJson, String label) {
-        if (rawJson == null || rawJson.isBlank()) return;
-        try {
-            mapper.readTree(rawJson);
-        } catch (Exception e) {
-            throw new BadRequestException(label + " must contain valid JSON.");
         }
     }
 

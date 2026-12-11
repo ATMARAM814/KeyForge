@@ -1,6 +1,7 @@
 package com.credx.keyforge.filter;
 
 import com.credx.keyforge.entity.ApiKey;
+import com.credx.keyforge.security.TrustedRegionResolver;
 import com.credx.keyforge.service.ApiKeyValidationService;
 import com.credx.keyforge.service.GatewayEnforcementService;
 import com.credx.keyforge.service.UsageLoggingService;
@@ -39,6 +40,7 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
     private final ApiKeyValidationService validationService;
     private final GatewayEnforcementService gatewayEnforcementService;
     private final UsageLoggingService usageLoggingService;
+    private final TrustedRegionResolver trustedRegionResolver;
     private final ObjectMapper objectMapper;
 
     @Override
@@ -73,9 +75,7 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
         String appId = request.getHeader("X-App-ID") != null
                 ? request.getHeader("X-App-ID")
                 : request.getHeader("X-Bundle-ID");
-        String region = request.getHeader("X-Region") != null
-                ? request.getHeader("X-Region")
-                : request.getHeader("CF-IPCountry");
+        String region = trustedRegionResolver.resolveFromRequest(request, clientIp);
 
         GatewayEnforcementService.EnforcementResult enforcement = gatewayEnforcementService.enforce(
                 apiKey,

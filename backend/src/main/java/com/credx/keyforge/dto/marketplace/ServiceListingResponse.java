@@ -43,8 +43,7 @@ public record ServiceListingResponse(
         String healthCheckPath,
         UpstreamAuthType upstreamAuthType,
         String upstreamHeaderName,
-        boolean hasUpstreamCredentials,
-        boolean isSandbox
+        boolean hasUpstreamCredentials
 ) {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -83,8 +82,7 @@ public record ServiceListingResponse(
                 entity.getHealthCheckPath(),
                 entity.getUpstreamAuthType() != null ? entity.getUpstreamAuthType() : UpstreamAuthType.NONE,
                 entity.getUpstreamHeaderName(),
-                entity.getUpstreamSecretEncrypted() != null && !entity.getUpstreamSecretEncrypted().isBlank(),
-                entity.isSandbox()
+                entity.getUpstreamSecretEncrypted() != null && !entity.getUpstreamSecretEncrypted().isBlank()
         );
     }
 
