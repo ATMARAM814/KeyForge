@@ -2,6 +2,7 @@ package com.credx.keyforge.controller;
 
 import com.credx.keyforge.dto.usage.DashboardStatsResponse;
 import com.credx.keyforge.dto.usage.UsageAnalyticsResponse;
+import com.credx.keyforge.dto.usage.UsageCallsSummaryResponse;
 import com.credx.keyforge.security.CurrentUserProvider;
 import com.credx.keyforge.service.DashboardSseService;
 import com.credx.keyforge.service.UsageAnalyticsService;
@@ -40,6 +41,14 @@ public class UsageController {
     public ResponseEntity<ErrorAnalyticsResponse> errorAnalytics(@PathVariable String organizationId) {
         String userId = currentUserProvider.getUserId();
         return ResponseEntity.ok(usageAnalyticsService.getErrorAnalytics(userId, organizationId));
+    }
+
+    @GetMapping("/api/organizations/{organizationId}/usage-summary")
+    public ResponseEntity<UsageCallsSummaryResponse> usageSummary(
+            @PathVariable String organizationId,
+            @RequestParam(defaultValue = "true") boolean todayOnly) {
+        String userId = currentUserProvider.getUserId();
+        return ResponseEntity.ok(usageAnalyticsService.getUsageCallsSummary(userId, organizationId, todayOnly));
     }
 
     @GetMapping(value = "/api/organizations/{organizationId}/dashboard/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)

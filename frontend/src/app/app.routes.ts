@@ -46,6 +46,22 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'provider/issued-keys',
+        canActivate: [providerGuard],
+        loadComponent: () =>
+          import('./features/marketplace/provider-issued-keys/provider-issued-keys.component').then(
+            (m) => m.ProviderIssuedKeysComponent
+          ),
+      },
+      {
+        path: 'provider/issued-keys/:apiKeyId',
+        canActivate: [providerGuard],
+        loadComponent: () =>
+          import('./features/marketplace/provider-issued-keys/provider-issued-key-inspect.component').then(
+            (m) => m.ProviderIssuedKeyInspectComponent
+          ),
+      },
+      {
         path: 'dashboard',
         loadComponent: () =>
           import('./features/dashboard/dashboard.component').then((m) => m.DashboardComponent),

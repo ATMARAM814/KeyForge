@@ -2,7 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { DashboardStats, UsageAnalytics, UsageLog } from '../models/usage.model';
+import { DashboardStats, UsageAnalytics, UsageCallsSummary, UsageLog } from '../models/usage.model';
 import { ApiKey, PageResponse } from '../models/api-key.model';
 import { SessionStateService } from '../state/session-state.service';
 
@@ -14,11 +14,23 @@ export class UsageService {
   listOrganizationUsageLogs(
     organizationId: string,
     page = 0,
-    size = 50
+    size = 50,
+    todayOnly = false
   ): Observable<PageResponse<UsageLog>> {
-    const params = new HttpParams().set('page', page).set('size', size);
+    const params = new HttpParams()
+      .set('page', page)
+      .set('size', size)
+      .set('todayOnly', String(todayOnly));
     return this.http.get<PageResponse<UsageLog>>(
       `${environment.apiBaseUrl}/organizations/${organizationId}/usage-logs`,
+      { params }
+    );
+  }
+
+  getUsageSummary(organizationId: string, todayOnly = true): Observable<UsageCallsSummary> {
+    const params = new HttpParams().set('todayOnly', String(todayOnly));
+    return this.http.get<UsageCallsSummary>(
+      `${environment.apiBaseUrl}/organizations/${organizationId}/usage-summary`,
       { params }
     );
   }

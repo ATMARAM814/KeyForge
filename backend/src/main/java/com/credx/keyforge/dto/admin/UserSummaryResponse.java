@@ -10,5 +10,10 @@ public record UserSummaryResponse(
         String fullName,
         Role role,
         Instant createdAt,
-        List<UserMembershipSummary> memberships
+        List<UserMembershipSummary> memberships,
+        String organizationName,
+        String providerType,
+        String primaryStack,
+        String hostingRegion,
+        String slaTier
 ) {}

@@ -5,6 +5,8 @@ import { environment } from '../../../environments/environment';
 import {
   CreateServiceListingRequest,
   OpenApiImportResponse,
+  ProviderIssuedKey,
+  ProviderIssuedKeyInspect,
   ServiceCategory,
   ServiceInvocationResponse,
   ServiceListing,
@@ -96,6 +98,16 @@ export class MarketplaceService {
 
   getProviderRateLimitRequests(): Observable<ApiKey[]> {
     return this.http.get<ApiKey[]>(`${environment.apiBaseUrl}/marketplace/provider/rate-limit-requests`);
+  }
+
+  getProviderIssuedKeys(): Observable<ProviderIssuedKey[]> {
+    return this.http.get<ProviderIssuedKey[]>(`${environment.apiBaseUrl}/marketplace/provider/issued-keys`);
+  }
+
+  inspectProviderIssuedKey(apiKeyId: string): Observable<ProviderIssuedKeyInspect> {
+    return this.http.get<ProviderIssuedKeyInspect>(
+      `${environment.apiBaseUrl}/marketplace/provider/issued-keys/${apiKeyId}/inspect`
+    );
   }
 
   approveRateLimitRequest(keyId: string): Observable<ApiKey> {

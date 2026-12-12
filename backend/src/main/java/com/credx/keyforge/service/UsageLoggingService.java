@@ -13,6 +13,7 @@ import java.time.Instant;
 import lombok.extern.slf4j.Slf4j;
 
 import com.credx.keyforge.repository.ApiKeyRepository;
+import com.credx.keyforge.repository.OrganizationMembershipRepository;
 
 @Service
 @RequiredArgsConstructor
@@ -21,6 +22,7 @@ public class UsageLoggingService {
 
     private final ApiKeyUsageLogRepository usageLogRepository;
     private final ApiKeyRepository apiKeyRepository;
+    private final OrganizationMembershipRepository membershipRepository;
     private final DashboardSseService dashboardSseService;
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -41,6 +43,12 @@ public class UsageLoggingService {
                     String orgId = key.getProject().getOrganization().getId();
                     String ownerId = key.getProject().getOrganization().getOwner().getId();
                     dashboardSseService.notifyUsageEvent(orgId, ownerId);
+                }
+                if (key.getServiceListing() != null && key.getServiceListing().getProviderUserId() != null) {
+                    String providerUserId = key.getServiceListing().getProviderUserId();
+                    membershipRepository.findAllByUserId(providerUserId).stream()
+                            .findFirst()
+                            .ifPresent(m -> dashboardSseService.notifyUsageEvent(m.getOrganization().getId(), providerUserId));
                 }
             });
         } catch (Exception e) {

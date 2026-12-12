@@ -55,7 +55,7 @@ public record ApiKeyResponse(
             Integer rateLimitPerMinute
     ) {
         this(id, projectId, projectName, name, keyPrefix, scopes, status, createdAt, expiresAt, lastUsedAt, rateLimitPerMinute, null, name, null, null,
-             null, "SERVER", null, null, null, null, null, "APPROVED", 86400L, null, null, null, "EMAIL", null, "ALERT_ONLY", 0, null);
+             null, "SERVER", null, null, null, null, null, "APPROVED", 86400L, null, null, null, "EMAIL", null, "ALLOW", 0, null);
     }
 
     public static ApiKeyResponse from(ApiKey apiKey) {
@@ -95,9 +95,27 @@ public record ApiKeyResponse(
                 apiKey.getSpendCapUsd(),
                 apiKey.getAlertChannel() != null ? apiKey.getAlertChannel() : "EMAIL",
                 apiKey.getAlertWebhookUrl(),
-                apiKey.getRiskAction() != null ? apiKey.getRiskAction() : "ALERT_ONLY",
+                apiKey.getRiskAction() != null ? apiKey.getRiskAction() : "ALLOW",
                 apiKey.getBehavioralRiskScore() != null ? apiKey.getBehavioralRiskScore() : 0,
                 apiKey.getTags()
+        );
+    }
+
+    /**
+     * Developer-safe view: omits internal behavioral risk scores and risk-mitigation policy internals.
+     */
+    public static ApiKeyResponse forDeveloper(ApiKey apiKey) {
+        ApiKeyResponse full = from(apiKey);
+        return new ApiKeyResponse(
+                full.id(), full.projectId(), full.projectName(), full.name(), full.keyPrefix(),
+                full.scopes(), full.status(), full.createdAt(), full.expiresAt(), full.lastUsedAt(),
+                full.rateLimitPerMinute(), full.serviceId(), full.serviceName(), full.providerName(),
+                full.endpointUrl(), full.ownerEmail(), full.clientType(), full.expectedRequestsPerDay(),
+                full.expectedPeakPerMinute(), full.typicalRegions(), full.requestedRateLimit(),
+                full.requestedRateLimitReason(), full.rateLimitApprovalStatus(),
+                full.rotationGracePeriodSeconds(), full.restrictions(), full.allowedEndpoints(),
+                full.spendCapUsd(), full.alertChannel(), full.alertWebhookUrl(),
+                null, null, full.tags()
         );
     }
 }

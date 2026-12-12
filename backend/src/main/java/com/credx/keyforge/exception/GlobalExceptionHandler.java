@@ -63,7 +63,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(GatewayPolicyException.class)
     public ResponseEntity<ApiErrorResponse> handleGatewayPolicy(GatewayPolicyException ex, HttpServletRequest request) {
         return ResponseEntity.status(ex.getStatus()).body(
-                ApiErrorResponse.of(ex.getStatus(), ex.getErrorCode(), ex.getMessage(), request.getRequestURI()));
+                ApiErrorResponse.ofPolicy(ex.getStatus(), ex.getErrorCode(), ex.getMessage(), request.getRequestURI(), ex.getEffectiveRateLimit()));
     }
 
     @ExceptionHandler(UnsupportedOperationException.class)

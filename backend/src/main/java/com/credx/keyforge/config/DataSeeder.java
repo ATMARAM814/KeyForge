@@ -47,6 +47,11 @@ public class DataSeeder implements CommandLineRunner {
             jdbcTemplate.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS default_rate_limit INT");
             jdbcTemplate.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS sla_tier VARCHAR(100)");
             jdbcTemplate.execute("ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS service_id VARCHAR(36)");
+            jdbcTemplate.execute("ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS last_observed_region VARCHAR(100)");
+            jdbcTemplate.execute("ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS last_risk_anomalies VARCHAR(2000)");
+            jdbcTemplate.execute("ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS last_evaluated_at TIMESTAMP");
+            jdbcTemplate.execute("ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS last_evaluated_rpm INT");
+            jdbcTemplate.execute("ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS last_evaluated_daily_count BIGINT");
             jdbcTemplate.execute("ALTER TABLE service_listings ADD COLUMN IF NOT EXISTS declared_endpoints VARCHAR(3000)");
             jdbcTemplate.execute("ALTER TABLE service_listings ADD COLUMN IF NOT EXISTS billing_unit VARCHAR(40)");
             jdbcTemplate.execute("ALTER TABLE service_listings ADD COLUMN IF NOT EXISTS price_per_unit_usd DOUBLE PRECISION");
@@ -62,6 +67,7 @@ public class DataSeeder implements CommandLineRunner {
             jdbcTemplate.execute("ALTER TABLE service_listings DROP CONSTRAINT IF EXISTS service_listings_status_check");
             jdbcTemplate.execute("ALTER TABLE service_listings ADD CONSTRAINT service_listings_status_check CHECK (status IN ('DRAFT', 'PUBLISHED', 'DEPRECATED'))");
             jdbcTemplate.execute("ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS details VARCHAR(1000)");
+            jdbcTemplate.execute("ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS risk_score INT");
             log.info("Schema verified and updated successfully");
         } catch (Exception e) {
             log.warn("Schema constraint/column update: {}", e.getMessage());

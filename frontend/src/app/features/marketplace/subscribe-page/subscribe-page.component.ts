@@ -3,8 +3,10 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import {
@@ -33,8 +35,10 @@ interface EndpointModelOption {
     CommonModule,
     FormsModule,
     MatButtonModule,
+    MatFormFieldModule,
     MatIconModule,
     MatProgressSpinnerModule,
+    MatSelectModule,
     MatTooltipModule,
   ],
   template: `
@@ -355,7 +359,7 @@ interface EndpointModelOption {
                             min="1"
                             class="kf-input"
                             [(ngModel)]="expectedRequestsPerDay"
-                            placeholder="e.g. 25000"
+                            placeholder="e.g. 5000"
                           />
                         </div>
 
@@ -367,26 +371,37 @@ interface EndpointModelOption {
                             min="1"
                             class="kf-input"
                             [(ngModel)]="expectedPeakPerMinute"
-                            placeholder="e.g. 150"
+                            placeholder="e.g. 60"
                           />
                         </div>
                       </div>
 
                       <!-- Typical Regions -->
                       <div class="kf-form-item">
-                        <label class="kf-label">Typical Request Regions</label>
-                        <div class="kf-chips-row">
-                          @for (region of availableRegions; track region.code) {
-                            <button
-                              type="button"
-                              class="kf-chip"
-                              [class.active]="isRegionSelected(region.code)"
-                              (click)="toggleRegion(region.code)"
-                            >
-                              <mat-icon>{{ isRegionSelected(region.code) ? 'check' : 'add' }}</mat-icon>
-                              <span>{{ region.label }}</span>
-                            </button>
-                          }
+                        <label class="kf-label" for="regionSelect">Typical Request Regions</label>
+                        <mat-form-field appearance="outline" style="width: 100%; margin-bottom: -14px;">
+                          <mat-select
+                            id="regionSelect"
+                            multiple
+                            [(ngModel)]="selectedRegions"
+                            placeholder="Select expected traffic regions (optional)"
+                          >
+                            @for (region of availableRegions; track region.code) {
+                              <mat-option [value]="region.code">{{ region.label }}</mat-option>
+                            }
+                          </mat-select>
+                        </mat-form-field>
+                      </div>
+
+                      <!-- System Behavioral Risk Policy (Read-only) -->
+                      <div class="kf-rate-banner" style="margin-bottom: 18px;">
+                        <mat-icon class="kf-rate-icon">shield</mat-icon>
+                        <div>
+                          <div class="kf-rate-title">System-Controlled Risk Mitigation</div>
+                          <p class="kf-rate-sub">
+                            You only declare your traffic baseline above. KeyForge automatically enforces severity actions:
+                            0–24 Allow · 25–44 Alert Only · 45–69 Throttle (≤10 req/min) · 70–100 Auto-Suspend.
+                          </p>
                         </div>
                       </div>
 
@@ -453,12 +468,16 @@ interface EndpointModelOption {
                         </span>
                         <div class="kf-endpoints-list">
                           @for (ep of endpointOptions; track ep.endpoint) {
-                            <div class="kf-ep-card">
+                            <div
+                              class="kf-ep-card"
+                              [class.kf-ep-card--selected]="isEndpointSelected(ep)"
+                              (click)="toggleEndpointCard(ep)"
+                            >
                               <div class="kf-ep-main">
                                 <code class="kf-ep-path">{{ ep.endpoint }}</code>
                                 <span class="kf-ep-name">{{ ep.name }}</span>
                               </div>
-                              <div class="kf-ep-methods">
+                              <div class="kf-ep-methods" (click)="$event.stopPropagation()">
                                 @for (mt of ep.methodToggles; track mt.method) {
                                   <label class="kf-method-tag">
                                     <input type="checkbox" [(ngModel)]="mt.selected" />
@@ -1260,6 +1279,19 @@ interface EndpointModelOption {
       background: #f8fafc;
       border: 1px solid #e2e8f0;
       border-radius: 8px;
+      cursor: pointer;
+      user-select: none;
+      transition: border-color 0.15s, background-color 0.15s;
+    }
+
+    .kf-ep-card:hover {
+      border-color: #94a3b8;
+      background: #f1f5f9;
+    }
+
+    .kf-ep-card--selected {
+      border-color: #cbd5e1;
+      background: #ffffff;
     }
 
     .kf-ep-main {
@@ -1441,19 +1473,19 @@ export class SubscribePageComponent implements OnInit {
   clientType: 'server' | 'browser' | 'mobile' | 'ci_batch' = 'server';
 
   // STEP 2 Form State (Usage & Limits)
-  expectedRequestsPerDay: number = 25000;
-  expectedPeakPerMinute: number = 150;
-  selectedRegions: string[] = ['US', 'EU'];
+  expectedRequestsPerDay?: number;
+  expectedPeakPerMinute?: number;
+  selectedRegions: string[] = [];
   availableRegions = [
-    { code: 'US', label: 'North America (US/CA)' },
-    { code: 'EU', label: 'Europe (EU/UK)' },
+    { code: 'US', label: 'North America (US / Canada)' },
+    { code: 'EU', label: 'Europe (EU / UK)' },
     { code: 'APAC', label: 'Asia-Pacific (APAC)' },
+    { code: 'MEA', label: 'Middle East & Africa (MEA)' },
     { code: 'LATAM', label: 'Latin America (LATAM)' },
-    { code: 'IN', label: 'India (IN)' },
     { code: 'GLOBAL', label: 'Global (Worldwide CDN)' },
   ];
   requestHigherLimit = false;
-  requestedRateLimit = 120;
+  requestedRateLimit?: number;
   requestedRateLimitReason = '';
 
   // STEP 3 Form State (Access and Security)
@@ -1477,7 +1509,6 @@ export class SubscribePageComponent implements OnInit {
   spendCapUsd?: number;
   alertChannel: 'EMAIL' | 'WEBHOOK' = 'EMAIL';
   alertWebhookUrl = '';
-  riskAction: 'ALERT_ONLY' | 'THROTTLE' | 'AUTO_SUSPEND' = 'ALERT_ONLY';
   tags = '';
 
   ngOnInit(): void {
@@ -1511,15 +1542,6 @@ export class SubscribePageComponent implements OnInit {
               methodToggles: [{ method: 'POST', selected: true }],
             },
           ];
-        }
-        const defLimit = item.defaultRateLimit || item.rateLimitPerMinute || 60;
-        const maxLimit = item.maxRateLimit || Math.max(defLimit * 5, 1000);
-        this.requestedRateLimit = Math.min(defLimit * 2, maxLimit);
-        if (this.expectedPeakPerMinute > defLimit) {
-          this.expectedPeakPerMinute = defLimit;
-        }
-        if (this.expectedRequestsPerDay > defLimit * 1440) {
-          this.expectedRequestsPerDay = defLimit * 1440;
         }
         this.allowNeverExpires = item.allowNeverExpires ?? false;
         const maxExp = item.maxExpiryDays ?? 365;
@@ -1568,21 +1590,54 @@ export class SubscribePageComponent implements OnInit {
     return this.restrictionValue.includes('0.0.0.0/0');
   }
 
-  isRegionSelected(code: string): boolean {
-    return this.selectedRegions.includes(code);
+  isEndpointSelected(ep: EndpointModelOption): boolean {
+    return ep.methodToggles.some((mt) => mt.selected);
   }
 
-  toggleRegion(code: string): void {
-    if (this.isRegionSelected(code)) {
-      this.selectedRegions = this.selectedRegions.filter(r => r !== code);
-    } else {
-      this.selectedRegions.push(code);
+  toggleEndpointCard(ep: EndpointModelOption): void {
+    const nextState = !this.isEndpointSelected(ep);
+    for (const mt of ep.methodToggles) {
+      mt.selected = nextState;
     }
+  }
+
+  private validateStep2(): boolean {
+    if (!this.expectedRequestsPerDay || this.expectedRequestsPerDay <= 0 || !this.expectedPeakPerMinute || this.expectedPeakPerMinute <= 0) {
+      this.snackBar.open('Please enter valid positive Expected Requests / Day and Expected Peak / Minute', undefined, { duration: 3000 });
+      return false;
+    }
+    const defLimit = this.service()?.defaultRateLimit || this.service()?.rateLimitPerMinute || 60;
+    const maxLimit = this.service()?.maxRateLimit || Math.max(defLimit * 5, 1000);
+    const effectiveCeiling = (this.requestHigherLimit && this.requestedRateLimit && this.requestedRateLimit > defLimit)
+      ? Math.min(this.requestedRateLimit, maxLimit)
+      : defLimit;
+    if (this.expectedPeakPerMinute > effectiveCeiling) {
+      this.snackBar.open(`Expected Peak / Minute cannot exceed active ceiling of ${effectiveCeiling} req/min`, undefined, { duration: 3500 });
+      return false;
+    }
+    if (this.requestHigherLimit) {
+      if (!this.requestedRateLimit || this.requestedRateLimit <= 0) {
+        this.snackBar.open('Please enter a desired rate limit', undefined, { duration: 3000 });
+        return false;
+      }
+      if (!this.requestedRateLimitReason.trim()) {
+        this.snackBar.open('Please provide a justification for requesting a higher rate limit', undefined, { duration: 3000 });
+        return false;
+      }
+      if (this.requestedRateLimit > maxLimit) {
+        this.snackBar.open(`Requested limit cannot exceed provider ceiling of ${maxLimit} req/min`, undefined, { duration: 3500 });
+        return false;
+      }
+    }
+    return true;
   }
 
   goToStep(step: number): void {
     if (step > 1 && (!this.keyName.trim() || !this.ownerEmail.trim())) {
       this.snackBar.open('Please specify Key Name and Owner Contact Email', undefined, { duration: 2500 });
+      return;
+    }
+    if (step > 2 && !this.validateStep2()) {
       return;
     }
     this.currentStep.set(step);
@@ -1592,16 +1647,8 @@ export class SubscribePageComponent implements OnInit {
     if (this.currentStep() === 1 && (!this.keyName.trim() || !this.ownerEmail.trim())) {
       return;
     }
-    if (this.currentStep() === 2 && this.requestHigherLimit) {
-      if (!this.requestedRateLimitReason.trim()) {
-        this.snackBar.open('Please provide a justification for requesting a higher rate limit', undefined, { duration: 3000 });
-        return;
-      }
-      const maxLimit = this.service()?.maxRateLimit || 1000;
-      if (this.requestedRateLimit > maxLimit) {
-        this.snackBar.open(`Requested limit cannot exceed provider ceiling of ${maxLimit} req/min`, undefined, { duration: 3500 });
-        return;
-      }
+    if (this.currentStep() === 2 && !this.validateStep2()) {
+      return;
     }
     this.currentStep.update(s => Math.min(3, s + 1));
   }
@@ -1613,6 +1660,7 @@ export class SubscribePageComponent implements OnInit {
   submitProvisioning(): void {
     const s = this.service();
     if (!s || !this.keyName.trim() || !this.ownerEmail.trim()) return;
+    if (!this.validateStep2()) return;
 
     // Validate provider policy: IP allowlist for production
     if (s.requireIpAllowlistForProduction && this.environment === 'PRODUCTION') {
@@ -1669,7 +1717,6 @@ export class SubscribePageComponent implements OnInit {
       spendCapUsd: this.spendCapUsd,
       alertChannel: this.alertChannel,
       alertWebhookUrl: this.alertChannel === 'WEBHOOK' ? this.alertWebhookUrl.trim() : undefined,
-      riskAction: this.riskAction,
       tags: this.tags.trim() || undefined,
       rateLimitPerMinute: s.rateLimitPerMinute,
       allowedIps: (this.clientType === 'server' || this.clientType === 'ci_batch') ? this.restrictionValue.trim() : undefined,

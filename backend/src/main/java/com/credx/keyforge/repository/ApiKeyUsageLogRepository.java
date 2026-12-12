@@ -28,4 +28,47 @@ public interface ApiKeyUsageLogRepository extends JpaRepository<ApiKeyUsageLog, 
 
     @Query("select u from ApiKeyUsageLog u join fetch u.apiKey k where k.project.organization.id = :orgId order by u.occurredAt desc")
     Page<ApiKeyUsageLog> findAllByOrganizationIdOrderByOccurredAtDesc(@Param("orgId") String orgId, Pageable pageable);
+
+    @Query("select u from ApiKeyUsageLog u join fetch u.apiKey k where k.project.organization.id = :orgId and u.occurredAt >= :since order by u.occurredAt desc")
+    Page<ApiKeyUsageLog> findAllByOrganizationIdSinceOrderByOccurredAtDesc(
+            @Param("orgId") String orgId,
+            @Param("since") Instant since,
+            Pageable pageable);
+
+    @Query("select count(u) from ApiKeyUsageLog u where u.apiKey.project.organization.id = :orgId and u.occurredAt >= :since")
+    long countByOrganizationIdSince(@Param("orgId") String orgId, @Param("since") Instant since);
+
+    @Query("select count(u) from ApiKeyUsageLog u where u.apiKey.project.organization.id = :orgId and u.occurredAt >= :since and u.statusCode >= :statusCode")
+    long countByOrganizationIdSinceAndStatusCodeGreaterThanEqual(
+            @Param("orgId") String orgId,
+            @Param("since") Instant since,
+            @Param("statusCode") Integer statusCode);
+
+    @Query("select avg(u.responseTimeMs) from ApiKeyUsageLog u where u.apiKey.project.organization.id = :orgId and u.occurredAt >= :since")
+    Double avgLatencyByOrganizationIdSince(@Param("orgId") String orgId, @Param("since") Instant since);
+
+    @Query("select u from ApiKeyUsageLog u join fetch u.apiKey k join k.serviceListing s where s.providerUserId = :providerUserId and u.occurredAt >= :since order by u.occurredAt desc")
+    Page<ApiKeyUsageLog> findAllByProviderUserIdSinceOrderByOccurredAtDesc(
+            @Param("providerUserId") String providerUserId,
+            @Param("since") Instant since,
+            Pageable pageable);
+
+    @Query("select count(u) from ApiKeyUsageLog u where u.apiKey.serviceListing.providerUserId = :providerUserId and u.occurredAt >= :since")
+    long countByProviderUserIdSince(@Param("providerUserId") String providerUserId, @Param("since") Instant since);
+
+    @Query("select count(u) from ApiKeyUsageLog u where u.apiKey.serviceListing.providerUserId = :providerUserId and u.occurredAt >= :since and u.statusCode >= :statusCode")
+    long countByProviderUserIdSinceAndStatusCodeGreaterThanEqual(
+            @Param("providerUserId") String providerUserId,
+            @Param("since") Instant since,
+            @Param("statusCode") Integer statusCode);
+
+    @Query("select avg(u.responseTimeMs) from ApiKeyUsageLog u where u.apiKey.serviceListing.providerUserId = :providerUserId and u.occurredAt >= :since")
+    Double avgLatencyByProviderUserIdSince(@Param("providerUserId") String providerUserId, @Param("since") Instant since);
+
+    long countByOccurredAtAfter(Instant since);
+
+    long countByOccurredAtAfterAndStatusCodeGreaterThanEqual(Instant since, Integer statusCode);
+
+    @Query("select u from ApiKeyUsageLog u join fetch u.apiKey k left join fetch k.serviceListing s join fetch k.project p join fetch p.organization o join fetch o.owner order by u.occurredAt desc")
+    Page<ApiKeyUsageLog> findAllPlatformRecentOrderByOccurredAtDesc(Pageable pageable);
 }

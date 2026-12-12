@@ -89,7 +89,7 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
 
         if (!enforcement.allowed()) {
             long elapsed = System.currentTimeMillis() - start;
-            writeError(response, enforcement.httpStatus(), enforcement.errorCode(), enforcement.errorMessage());
+            writeError(response, enforcement.httpStatus(), enforcement.errorCode(), enforcement.errorMessage(), enforcement.effectiveRateLimit());
             usageLoggingService.recordUsage(
                     apiKey,
                     request.getRequestURI(),
@@ -99,9 +99,11 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
             return;
         }
 
-        response.setHeader("X-Behavioral-Risk-Score", String.valueOf(enforcement.riskScore()));
-        response.setHeader("X-RateLimit-Limit", String.valueOf(apiKey.getRateLimitPerMinute()));
-        response.setHeader("X-RateLimit-Remaining", String.valueOf(Math.max(0, apiKey.getRateLimitPerMinute() - apiKey.getCurrentWindowCount())));
+        int effectiveLimit = enforcement.effectiveRateLimit() != null
+                ? enforcement.effectiveRateLimit()
+                : (apiKey.getRateLimitPerMinute() != null ? apiKey.getRateLimitPerMinute() : 60);
+        response.setHeader("X-RateLimit-Limit", String.valueOf(effectiveLimit));
+        response.setHeader("X-RateLimit-Remaining", String.valueOf(Math.max(0, effectiveLimit - apiKey.getCurrentWindowCount())));
 
         filterChain.doFilter(request, response);
 
@@ -115,11 +117,19 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
     }
 
     private void writeError(HttpServletResponse response, int status, String error, String message) throws IOException {
+        writeError(response, status, error, message, null);
+    }
+
+    private void writeError(HttpServletResponse response, int status, String error, String message, Integer effectiveRateLimit) throws IOException {
         response.setStatus(status);
         response.setContentType("application/json");
-        response.getWriter().write(objectMapper.writeValueAsString(Map.of(
-                "status", status,
-                "error", error,
-                "message", message)));
+        var payload = new java.util.LinkedHashMap<String, Object>();
+        payload.put("status", status);
+        payload.put("error", error);
+        payload.put("message", message);
+        if (effectiveRateLimit != null) {
+            payload.put("effectiveRateLimit", effectiveRateLimit);
+        }
+        response.getWriter().write(objectMapper.writeValueAsString(payload));
     }
 }

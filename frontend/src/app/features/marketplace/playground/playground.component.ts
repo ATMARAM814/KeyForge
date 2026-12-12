@@ -173,7 +173,7 @@ import { DeclaredEndpointPermission, ServiceInvocationResponse, ServiceListing }
                   {{ getStatusLabel(response()?.statusCode) }}
                 </span>
                 @if (isErrorStatus(response()?.statusCode)) {
-                  <span class="kf-term-badge kf-term-badge--err">GATEWAY POLICY BLOCK (KeyForge)</span>
+                  <span class="kf-term-badge kf-term-badge--err">Blocked by KeyForge</span>
                 } @else {
                   <span class="kf-term-badge">SIMULATED GATEWAY</span>
                 }
@@ -181,7 +181,13 @@ import { DeclaredEndpointPermission, ServiceInvocationResponse, ServiceListing }
                 @if (response()?.metrics?.['tokensUsed']) {
                   <span class="kf-term-meta">{{ response()?.metrics?.['tokensUsed'] }} tokens</span>
                 }
-                @if (response()?.metrics?.['rateLimitLimit']) {
+                @if (isSuspendedError(response())) {
+                  <span class="kf-term-badge kf-term-badge--err">Access Blocked</span>
+                } @else if (isThrottledResponse(response())) {
+                  <span class="kf-term-badge kf-term-badge--warn">
+                    Effective Limit: {{ response()?.metrics?.['rateLimitLimit'] }} req/min
+                  </span>
+                } @else if (response()?.metrics?.['rateLimitLimit'] !== undefined && response()?.metrics?.['rateLimitLimit'] !== null) {
                   <span class="kf-term-meta">Quota: {{ response()?.metrics?.['rateLimitRemaining'] ?? 0 }} / {{ response()?.metrics?.['rateLimitLimit'] }}</span>
                 }
                 @if (response()?.metrics?.['error']) {
@@ -204,6 +210,12 @@ import { DeclaredEndpointPermission, ServiceInvocationResponse, ServiceListing }
                 <span>Executing {{ selectedMethod }} {{ selectedEndpoint }} ...</span>
               </div>
             } @else if (response()) {
+              @if (getSecurityReasonBanner(response()); as reason) {
+                <div class="kf-term-notice" [class.kf-term-notice--err]="isErrorStatus(response()?.statusCode)">
+                  <mat-icon>{{ isErrorStatus(response()?.statusCode) ? 'gpp_bad' : 'info' }}</mat-icon>
+                  <span>{{ reason }}</span>
+                </div>
+              }
               <pre class="kf-code-block"><code>{{ formattedResponse() }}</code></pre>
             } @else {
               <div class="kf-term-idle">
@@ -439,6 +451,34 @@ import { DeclaredEndpointPermission, ServiceInvocationResponse, ServiceListing }
     .kf-term-badge--err {
       background: rgba(239, 68, 68, 0.18);
       color: #f87171;
+    }
+
+    .kf-term-badge--warn {
+      background: rgba(245, 158, 11, 0.18);
+      color: #fbbf24;
+    }
+
+    .kf-term-notice {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      background: rgba(245, 158, 11, 0.12);
+      border-bottom: 1px solid #27272a;
+      color: #fcd34d;
+      font-size: 12.5px;
+    }
+
+    .kf-term-notice--err {
+      background: rgba(239, 68, 68, 0.12);
+      color: #fca5a5;
+    }
+
+    .kf-term-notice mat-icon {
+      font-size: 16px;
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
     }
 
     .kf-term-meta {
@@ -709,6 +749,12 @@ export class PlaygroundComponent implements OnInit {
                 path: this.selectedEndpoint.trim(),
               };
 
+          const errorCode = errorData.error || 'GATEWAY_POLICY_VIOLATION';
+          const suspended = errorCode === 'KEY_SUSPENDED' || errorCode === 'KEY_AUTO_SUSPENDED';
+          const effectiveLimit = suspended
+            ? undefined
+            : (errorData.effectiveRateLimit ?? (errorCode === 'THROTTLED_HIGH_RISK' ? 10 : undefined));
+
           const simulatedErrorResponse: ServiceInvocationResponse = {
             statusCode: statusCode,
             latencyMs: latencyMs,
@@ -719,9 +765,11 @@ export class PlaygroundComponent implements OnInit {
             metrics: {
               tokensUsed: 0,
               rateLimitRemaining: 0,
-              rateLimitLimit: this.currentService()?.rateLimitPerMinute ?? 60,
+              rateLimitLimit: effectiveLimit,
               serviceTier: this.currentService()?.pricingTier || 'Standard',
-              error: errorData.error || 'GATEWAY_POLICY_VIOLATION',
+              accessStatus: suspended ? 'SUSPENDED' : (errorCode === 'THROTTLED_HIGH_RISK' ? 'THROTTLED' : 'BLOCKED'),
+              securityMessage: errorData.message || 'Request blocked by KeyForge security policy.',
+              error: errorCode,
             },
           };
           this.response.set(simulatedErrorResponse);
@@ -730,6 +778,29 @@ export class PlaygroundComponent implements OnInit {
           this.snackBar.open(msg, 'Dismiss', { duration: 4000 });
         },
       });
+  }
+
+  isSuspendedError(res: ServiceInvocationResponse | null): boolean {
+    const err = res?.metrics?.['error'];
+    return err === 'KEY_SUSPENDED' || err === 'KEY_AUTO_SUSPENDED' || res?.metrics?.['accessStatus'] === 'SUSPENDED';
+  }
+
+  isThrottledResponse(res: ServiceInvocationResponse | null): boolean {
+    return (
+      res?.metrics?.['error'] === 'THROTTLED_HIGH_RISK' ||
+      res?.metrics?.['accessStatus'] === 'THROTTLED'
+    );
+  }
+
+  getSecurityReasonBanner(res: ServiceInvocationResponse | null): string | null {
+    if (!res) return null;
+    if (res.metrics?.['securityMessage']) {
+      return res.metrics['securityMessage'];
+    }
+    if (this.isErrorStatus(res.statusCode)) {
+      return res.responseData?.message || 'Request blocked by KeyForge gateway policy.';
+    }
+    return null;
   }
 
   isSuccessStatus(code?: number): boolean {

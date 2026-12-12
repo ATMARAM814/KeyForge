@@ -6,6 +6,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { interval, startWith, switchMap } from 'rxjs';
 import { UsageService } from '../../core/services/usage.service';
+import { UserModeService } from '../../core/services/user-mode.service';
 import { SessionStateService } from '../../core/state/session-state.service';
 import { LoadingSpinnerComponent } from '../../shared/components/loading-spinner/loading-spinner.component';
 import { DashboardStats } from '../../core/models/usage.model';
@@ -53,7 +54,7 @@ const POLL_INTERVAL_MS = 15000;
 
           <div class="kf-stat-card kf-stat-card--clickable" (click)="openDetail('projects')">
             <div class="kf-stat-card__header">
-              <div class="kf-stat-card__label">Projects</div>
+              <div class="kf-stat-card__label">{{ userModeService.isProvider() ? 'Listed Services' : 'Projects' }}</div>
               <span class="kf-stat-card__link">Details &rarr;</span>
             </div>
             <div class="kf-stat-card__value">{{ stats()!.totalProjects }}</div>
@@ -114,6 +115,7 @@ const POLL_INTERVAL_MS = 15000;
 })
 export class DashboardComponent {
   private readonly usageService = inject(UsageService);
+  readonly userModeService = inject(UserModeService);
   private readonly sessionState = inject(SessionStateService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly router = inject(Router);

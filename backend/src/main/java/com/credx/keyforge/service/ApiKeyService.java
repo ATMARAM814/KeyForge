@@ -88,8 +88,16 @@ public class ApiKeyService {
     @Transactional(readOnly = true)
     public List<ApiKeyResponse> listOrganizationKeys(String userId, String organizationId) {
         accessService.requireMembership(userId, organizationId);
+        AuthenticatedUser actor = currentUserProvider.get();
+        if (actor.getRole() == com.credx.keyforge.entity.Role.PROVIDER) {
+            return apiKeyRepository.findAllIssuedKeysForProvider(userId).stream()
+                    .map(ApiKeyResponse::from)
+                    .toList();
+        }
         return apiKeyRepository.findAllByOrganizationId(organizationId).stream()
-                .map(ApiKeyResponse::from)
+                .map(actor.getRole() == com.credx.keyforge.entity.Role.ADMIN
+                        ? ApiKeyResponse::from
+                        : ApiKeyResponse::forDeveloper)
                 .toList();
     }
 
@@ -186,16 +194,26 @@ public class ApiKeyService {
 
         apiKey.setStatus(ApiKeyStatus.ACTIVE);
         apiKey.setBehavioralRiskScore(0);
+        apiKey.setRiskAction("ALLOW");
+        apiKey.setLastRiskAnomalies("[]");
+        apiKey.setLastEvaluatedAt(Instant.now());
+        apiKey.setLastEvaluatedRpm(0);
         apiKey.setCurrentWindowCount(0);
         apiKey.setCurrentWindowStart(Instant.now());
         apiKey = apiKeyRepository.save(apiKey);
 
-        writeAuditLog(orgId, "API_KEY_REACTIVATED", apiKey.getId(), "Reactivated suspended API key: " + apiKey.getName());
+        writeAuditLog(orgId, "API_KEY_REACTIVATED", apiKey.getId(), "Reactivated suspended API key: " + apiKey.getName(), 0);
 
-        return ApiKeyResponse.from(apiKey);
+        return actor.getRole() == com.credx.keyforge.entity.Role.ADMIN
+                ? ApiKeyResponse.from(apiKey)
+                : ApiKeyResponse.forDeveloper(apiKey);
     }
 
     private void writeAuditLog(String organizationId, String action, String targetId, String details) {
+        writeAuditLog(organizationId, action, targetId, details, null);
+    }
+
+    private void writeAuditLog(String organizationId, String action, String targetId, String details, Integer riskScore) {
         AuthenticatedUser actor = currentUserProvider.get();
         AuditLog log = AuditLog.builder()
                 .organizationId(organizationId)
@@ -205,22 +223,16 @@ public class ApiKeyService {
                 .targetType("API_KEY")
                 .targetId(targetId)
                 .details(details)
+                .riskScore(riskScore)
                 .build();
         auditLogRepository.save(log);
     }
 
     private ApiKeyResponse toResponse(ApiKey apiKey) {
-        return new ApiKeyResponse(
-                apiKey.getId(),
-                apiKey.getProject().getId(),
-                apiKey.getProject().getName(),
-                apiKey.getName(),
-                apiKey.getKeyPrefix(),
-                apiKey.getScopes(),
-                apiKey.getStatus(),
-                apiKey.getCreatedAt(),
-                apiKey.getExpiresAt(),
-                apiKey.getLastUsedAt(),
-                apiKey.getRateLimitPerMinute());
+        AuthenticatedUser actor = currentUserProvider.get();
+        if (actor.getRole() == com.credx.keyforge.entity.Role.DEVELOPER) {
+            return ApiKeyResponse.forDeveloper(apiKey);
+        }
+        return ApiKeyResponse.from(apiKey);
     }
 }

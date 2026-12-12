@@ -136,7 +136,6 @@ export interface DeclaredBaselineProfile {
   spendCapUsd?: number;
   alertChannel?: 'EMAIL' | 'WEBHOOK';
   alertWebhookUrl?: string;
-  riskAction?: 'ALERT_ONLY' | 'THROTTLE' | 'AUTO_SUSPEND';
   tags?: string;
 }
 
@@ -158,9 +157,108 @@ export interface SubscribeServiceRequest {
   spendCapUsd?: number;
   alertChannel?: 'EMAIL' | 'WEBHOOK';
   alertWebhookUrl?: string;
-  riskAction?: 'ALERT_ONLY' | 'THROTTLE' | 'AUTO_SUSPEND';
   tags?: string;
   description?: string;
   rateLimitPerMinute?: number;
   allowedIps?: string;
+}
+
+export interface ProviderIssuedKey {
+  apiKeyId: string;
+  keyName: string;
+  keyPrefix: string;
+  status: 'ACTIVE' | 'REVOKED' | 'EXPIRED' | 'SUSPENDED';
+  clientType: string;
+  environment: 'PRODUCTION' | 'STAGING' | 'DEVELOPMENT';
+  createdAt: string;
+  expiresAt?: string | null;
+  lastUsedAt?: string | null;
+  serviceId: string;
+  serviceName: string;
+  serviceCategory: ServiceCategory;
+  serviceStatus: ServiceStatus;
+  issuerUserId?: string | null;
+  issuerName: string;
+  issuerEmail?: string | null;
+  ownerContactEmail?: string | null;
+  organizationId?: string | null;
+  organizationName?: string | null;
+  projectId?: string | null;
+  projectName?: string | null;
+  rateLimitPerMinute: number;
+  requestedRateLimit?: number | null;
+  requestedRateLimitReason?: string | null;
+  rateLimitApprovalStatus: string;
+  expectedRequestsPerDay?: number | null;
+  expectedPeakPerMinute?: number | null;
+  typicalRegions?: string | null;
+  riskAction: string;
+  behavioralRiskScore: number;
+  scopes: string[];
+  allowedEndpoints?: string | null;
+}
+
+export interface RiskAnomalyDetail {
+  code: string;
+  title: string;
+  reason: string;
+  impact: string;
+  expectedValue?: number | null;
+  observedValue?: number | null;
+  unit?: string | null;
+  multiplier?: number | null;
+  points: number;
+}
+
+export interface SecurityEventItem {
+  id: string;
+  eventCode: string;
+  title: string;
+  severity: 'Normal' | 'Moderate' | 'High' | 'Critical' | string;
+  riskScore?: number | null;
+  details: string;
+  occurredAt: string;
+}
+
+export interface ProviderIssuedKeyInspect {
+  apiKeyId: string;
+  keyName: string;
+  keyPrefix: string;
+  status: 'ACTIVE' | 'REVOKED' | 'EXPIRED' | 'SUSPENDED';
+  clientType: string;
+  environment: 'PRODUCTION' | 'STAGING' | 'DEVELOPMENT';
+  createdAt: string;
+  expiresAt?: string | null;
+  lastUsedAt?: string | null;
+  serviceId: string;
+  serviceName: string;
+  serviceCategory: ServiceCategory;
+  serviceStatus: ServiceStatus;
+  issuerName: string;
+  issuerEmail?: string | null;
+  ownerContactEmail?: string | null;
+  organizationName?: string | null;
+  projectName?: string | null;
+  behavioralRiskScore: number;
+  riskSeverity: 'Normal' | 'Moderate' | 'High' | 'Critical' | string;
+  mitigationAction: 'ALLOW' | 'ALERT_ONLY' | 'THROTTLE' | 'AUTO_SUSPEND' | string;
+  lastEvaluatedAt?: string | null;
+  expectedRequestsPerDay?: number | null;
+  actualDailyRequests: number;
+  expectedPeakPerMinute?: number | null;
+  currentLiveRpm: number;
+  latestEvaluatedRpm?: number | null;
+  latestEvaluatedDailyCount?: number | null;
+  declaredRegions?: string | null;
+  detectedRegion?: string | null;
+  originalRateLimitPerMinute: number;
+  effectiveRateLimitPerMinute: number;
+  detectedAnomalies: RiskAnomalyDetail[];
+  decisionExplanation: string;
+  accessImpactSummary: string;
+  latestSecurityEventAt?: string | null;
+  securityEvents: SecurityEventItem[];
+  scopes: string[];
+  allowedEndpoints?: string | null;
+  restrictions?: string | null;
 }

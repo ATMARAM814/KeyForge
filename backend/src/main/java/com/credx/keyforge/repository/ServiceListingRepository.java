@@ -16,6 +16,8 @@ public interface ServiceListingRepository extends JpaRepository<ServiceListing, 
 
     List<ServiceListing> findByProviderUserIdOrderByCreatedAtDesc(String providerUserId);
 
+    List<ServiceListing> findAllByOrderByCreatedAtDesc();
+
     List<ServiceListing> findByStatusOrderByCreatedAtDesc(ServiceStatus status);
 
     List<ServiceListing> findByCategoryAndStatusOrderByCreatedAtDesc(ServiceCategory category, ServiceStatus status);
@@ -38,4 +40,7 @@ public interface ServiceListingRepository extends JpaRepository<ServiceListing, 
             @Param("status") ServiceStatus status,
             @Param("search") String search
     );
+
+    @Query("SELECT s.id FROM ServiceListing s WHERE s.providerUserId = :providerUserId")
+    List<String> findIdsByProviderUserId(@Param("providerUserId") String providerUserId);
 }

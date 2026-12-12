@@ -185,6 +185,19 @@ import { EmptyStateComponent } from '../../shared/components/empty-state/empty-s
       border-color: #d4d4d8;
     }
 
+    .action-chip-deprecated,
+    .action-chip-suspended {
+      background-color: #fffbeb;
+      color: #92400e;
+      border-color: #fde68a;
+    }
+
+    .action-chip-updated {
+      background-color: #eff6ff;
+      color: #1d4ed8;
+      border-color: #bfdbfe;
+    }
+
     .action-chip-deleted {
       background-color: #fef2f2;
       color: #991b1b;
@@ -246,7 +259,7 @@ export class AuditLogComponent implements OnInit {
       return 'Platform-wide user registration, service, and API key audit history.';
     }
     if (role === 'PROVIDER') {
-      return 'Audit history for your published services and rate-limit approvals.';
+      return 'Audit history for your services (created, edited, deprecated, published), issued keys, and rate-limit decisions.';
     }
     return 'Audit history for your API key subscriptions and quota events.';
   }
@@ -281,17 +294,25 @@ export class AuditLogComponent implements OnInit {
   actionChipClass(action: string): string {
     switch (action) {
       case 'API_KEY_CREATED':
+      case 'API_KEY_REACTIVATED':
+      case 'RATE_LIMIT_APPROVED':
         return 'action-chip-created';
       case 'API_KEY_REVOKED':
-        return 'action-chip-revoked';
-      case 'API_KEY_ROTATED':
-        return 'action-chip-rotated';
-      case 'SERVICE_PUBLISHED':
-        return 'action-chip-published';
       case 'SERVICE_DELETED':
-        return 'action-chip-deleted';
-      case 'RATE_LIMIT_APPROVED':
-        return 'action-chip-approved';
+      case 'RATE_LIMIT_REJECTED':
+        return 'action-chip-revoked';
+      case 'KEY_AUTO_SUSPENDED':
+      case 'KEY_THROTTLED':
+      case 'RISK_ALERT_TRIGGERED':
+      case 'SERVICE_DEPRECATED':
+        return 'action-chip-deprecated';
+      case 'SERVICE_UPDATED':
+        return 'action-chip-updated';
+      case 'API_KEY_ROTATED':
+      case 'SERVICE_PUBLISHED':
+      case 'SERVICE_DRAFT_SAVED':
+      case 'SERVICE_MOVED_TO_DRAFT':
+        return 'action-chip-published';
       case 'USER_REGISTERED':
         return 'action-chip-registered';
       default:

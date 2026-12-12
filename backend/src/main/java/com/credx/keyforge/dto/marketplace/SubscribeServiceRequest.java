@@ -43,8 +43,6 @@ public record SubscribeServiceRequest(
 
         String alertWebhookUrl,
 
-        String riskAction,
-
         String tags,
 
         // Legacy / fallback fields

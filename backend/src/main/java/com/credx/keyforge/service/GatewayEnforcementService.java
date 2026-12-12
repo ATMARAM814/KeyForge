@@ -1,6 +1,7 @@
 package com.credx.keyforge.service;
 
 import com.credx.keyforge.dto.marketplace.DeclaredEndpointPermission;
+import com.credx.keyforge.dto.marketplace.RiskAnomalyDetail;
 import com.credx.keyforge.dto.marketplace.ServiceListingResponse;
 import com.credx.keyforge.entity.ApiKey;
 import com.credx.keyforge.entity.ApiKeyStatus;
@@ -36,15 +37,50 @@ public class GatewayEnforcementService {
             String errorCode,
             String errorMessage,
             int riskScore,
+            String mitigationAction,
+            Integer effectiveRateLimit,
             List<String> anomalies
     ) {
         public static EnforcementResult ok(int riskScore, List<String> anomalies) {
-            return new EnforcementResult(true, 200, null, null, riskScore, anomalies);
+            return ok(riskScore, "ALLOW", null, anomalies);
+        }
+
+        public static EnforcementResult ok(int riskScore, String mitigationAction, List<String> anomalies) {
+            return ok(riskScore, mitigationAction, null, anomalies);
+        }
+
+        public static EnforcementResult ok(int riskScore, String mitigationAction, Integer effectiveRateLimit, List<String> anomalies) {
+            return new EnforcementResult(true, 200, null, null, riskScore, mitigationAction, effectiveRateLimit, anomalies);
         }
 
         public static EnforcementResult denied(int status, String code, String message, int riskScore, List<String> anomalies) {
-            return new EnforcementResult(false, status, code, message, riskScore, anomalies);
+            return denied(status, code, message, riskScore, "DENY", null, anomalies);
         }
+
+        public static EnforcementResult denied(int status, String code, String message, int riskScore, String mitigationAction, List<String> anomalies) {
+            return denied(status, code, message, riskScore, mitigationAction, null, anomalies);
+        }
+
+        public static EnforcementResult denied(int status, String code, String message, int riskScore, String mitigationAction, Integer effectiveRateLimit, List<String> anomalies) {
+            return new EnforcementResult(false, status, code, message, riskScore, mitigationAction, effectiveRateLimit, anomalies);
+        }
+    }
+
+    /**
+     * Maps computed behavioral risk score (0-100) to automatic system mitigation policy:
+     * 0-24: ALLOW | 25-44: ALERT_ONLY | 45-69: THROTTLE | 70-100: AUTO_SUSPEND
+     */
+    public static String resolveSystemMitigationAction(int riskScore) {
+        if (riskScore >= 70) {
+            return "AUTO_SUSPEND";
+        }
+        if (riskScore >= 45) {
+            return "THROTTLE";
+        }
+        if (riskScore >= 25) {
+            return "ALERT_ONLY";
+        }
+        return "ALLOW";
     }
 
     /**
@@ -52,8 +88,8 @@ public class GatewayEnforcementService {
      * 1. Status & Expiration
      * 2. IP / Origin / App ID restrictions
      * 3. Endpoints & Scopes (Two-tier: Provider capability check + Developer key check)
-     * 4. Behavioral risk scoring (region, peak volume, off-hours)
-     * 5. Configured high-risk action enforcement (AUTO_SUSPEND, THROTTLE, ALERT_ONLY)
+     * 4. Behavioral risk scoring (region, peak volume, daily usage)
+     * 5. System-controlled severity-based mitigation policy (ALLOW, ALERT_ONLY, THROTTLE, AUTO_SUSPEND)
      * 6. Rate-limit enforcement
      */
     @Transactional
@@ -88,7 +124,9 @@ public class GatewayEnforcementService {
             return EnforcementResult.denied(401, "KEY_REVOKED", "The presented API key has been revoked", 100, List.of("Key is revoked"));
         }
         if (apiKey.getStatus() == ApiKeyStatus.SUSPENDED) {
-            return EnforcementResult.denied(403, "KEY_SUSPENDED", "The API key is suspended due to security or policy enforcement", 100, List.of("Key is suspended"));
+            return EnforcementResult.denied(403, "KEY_SUSPENDED",
+                    "Access blocked: this API key is currently suspended due to security or policy enforcement.",
+                    100, "AUTO_SUSPEND", 0, List.of("Key is suspended"));
         }
         if (apiKey.getExpiresAt() != null && now.isAfter(apiKey.getExpiresAt())) {
             apiKey.setStatus(ApiKeyStatus.EXPIRED);
@@ -194,6 +232,7 @@ public class GatewayEnforcementService {
 
         // 5. Behavioral Risk Scoring Engine
         int riskScore = 0;
+        List<RiskAnomalyDetail> draftAnomalies = new ArrayList<>();
 
         // A. Unexpected Region (only scored when trusted source IP/proxy geolocation resolves a known region)
         String declaredRegions = apiKey.getTypicalRegions();
@@ -208,7 +247,19 @@ public class GatewayEnforcementService {
                     .toList();
             if (!allowedRegions.contains("GLOBAL") && !allowedRegions.contains(regionToCheck)) {
                 riskScore += 35;
-                anomalies.add("Request from unexpected region: " + regionToCheck + " (declared: " + declaredRegions + ")");
+                String msg = "Traffic detected from an unexpected region (" + regionToCheck + "), outside declared regions (" + declaredRegions + ").";
+                anomalies.add(msg);
+                draftAnomalies.add(new RiskAnomalyDetail(
+                        "UNEXPECTED_REGION",
+                        "Unexpected Geographical Region",
+                        msg,
+                        "",
+                        null,
+                        null,
+                        "region",
+                        null,
+                        35
+                ));
             }
         }
 
@@ -216,6 +267,7 @@ public class GatewayEnforcementService {
         Integer declaredPeak = apiKey.getExpectedPeakPerMinute();
         if (declaredPeak != null && declaredPeak > 0) {
             double ratio = (double) currentCount / declaredPeak;
+            double roundedRatio = Math.round(ratio * 10.0) / 10.0;
             int velocityPoints = 0;
             if (ratio > 5.0) {
                 velocityPoints = 70;
@@ -226,82 +278,155 @@ public class GatewayEnforcementService {
             }
             if (velocityPoints > 0) {
                 riskScore += velocityPoints;
-                anomalies.add(String.format(Locale.ROOT,
-                        "Traffic spike (%d rpm = %.1fx declared peak of %d rpm; +%d risk)",
-                        currentCount, ratio, declaredPeak, velocityPoints));
+                String msg = String.format(Locale.ROOT,
+                        "Observed request rate (%d req/min) exceeded expected peak (%d req/min) by %.1fx.",
+                        currentCount, declaredPeak, roundedRatio);
+                anomalies.add(msg);
+                draftAnomalies.add(new RiskAnomalyDetail(
+                        "VELOCITY_SPIKE",
+                        "Traffic Velocity Spike",
+                        msg,
+                        "",
+                        (long) declaredPeak,
+                        (long) currentCount,
+                        "req/min",
+                        roundedRatio,
+                        velocityPoints
+                ));
             }
         }
 
         // C. Daily Usage Anomaly vs Declared Expected Requests/Day
+        Instant startOfToday = now.truncatedTo(ChronoUnit.DAYS);
+        long actualDailyCalls = usageLogRepository.countByApiKeyIdAndOccurredAtAfter(apiKey.getId(), startOfToday) + 1;
         Long declaredDaily = apiKey.getExpectedRequestsPerDay();
-        if (declaredDaily != null && declaredDaily > 0) {
-            Instant startOfToday = now.truncatedTo(ChronoUnit.DAYS);
-            long actualDailyCalls = usageLogRepository.countByApiKeyIdAndOccurredAtAfter(apiKey.getId(), startOfToday) + 1;
-            if (actualDailyCalls > declaredDaily * 2) {
-                riskScore += 25;
-                anomalies.add("Daily usage (" + actualDailyCalls + " calls today) exceeds 2x declared daily baseline (" + declaredDaily + "/day)");
-            }
+        if (declaredDaily != null && declaredDaily > 0 && actualDailyCalls > declaredDaily * 2) {
+            riskScore += 25;
+            double dailyRatio = Math.round(((double) actualDailyCalls / declaredDaily) * 10.0) / 10.0;
+            String msg = String.format(Locale.ROOT,
+                    "Daily volume (%d requests today) exceeded expected daily baseline (%d/day) by %.1fx.",
+                    actualDailyCalls, declaredDaily, dailyRatio);
+            anomalies.add(msg);
+            draftAnomalies.add(new RiskAnomalyDetail(
+                    "DAILY_USAGE_ANOMALY",
+                    "Daily Volume Baseline Exceeded",
+                    msg,
+                    "",
+                    declaredDaily,
+                    actualDailyCalls,
+                    "req/day",
+                    dailyRatio,
+                    25
+            ));
         }
 
         riskScore = Math.min(100, Math.max(0, riskScore));
-        apiKey.setBehavioralRiskScore(riskScore);
 
         int configuredRateLimit = (apiKey.getRateLimitPerMinute() != null && apiKey.getRateLimitPerMinute() > 0)
                 ? apiKey.getRateLimitPerMinute()
                 : 60;
 
-        // 6. High-Risk Action Enforcement
-        String riskAction = apiKey.getRiskAction() != null ? apiKey.getRiskAction().toUpperCase(Locale.ROOT) : "ALERT_ONLY";
-        if (riskScore >= 70) {
-            if ("AUTO_SUSPEND".equals(riskAction)) {
-                apiKey.setStatus(ApiKeyStatus.SUSPENDED);
+        // 6. System-Controlled Severity-Based Mitigation Policy (no developer override)
+        String mitigationAction = resolveSystemMitigationAction(riskScore);
+        int throttledLimit = Math.min(10, configuredRateLimit);
+        String impactText = switch (mitigationAction) {
+            case "AUTO_SUSPEND" -> "API key has been automatically suspended; all subsequent API access is blocked until authorized reactivation.";
+            case "THROTTLE" -> "Effective API rate limit has been temporarily restricted to " + throttledLimit + " req/min.";
+            case "ALERT_ONLY" -> "API requests remain permitted while suspicious activity is recorded in the security timeline.";
+            default -> "Normal API access continues under standard rate limits.";
+        };
+
+        List<RiskAnomalyDetail> anomalyDetails = draftAnomalies.stream()
+                .map(d -> new RiskAnomalyDetail(
+                        d.code(), d.title(), d.reason(), impactText,
+                        d.expectedValue(), d.observedValue(), d.unit(), d.multiplier(), d.points()
+                ))
+                .toList();
+        String anomaliesJson = serializeAnomalies(anomalyDetails);
+
+        apiKey.setBehavioralRiskScore(riskScore);
+        apiKey.setLastObservedRegion(regionToCheck);
+        apiKey.setLastRiskAnomalies(anomaliesJson);
+        apiKey.setLastEvaluatedAt(now);
+        apiKey.setLastEvaluatedRpm(currentCount);
+        apiKey.setLastEvaluatedDailyCount(actualDailyCalls);
+        apiKey.setRiskAction(mitigationAction);
+
+        if ("AUTO_SUSPEND".equals(mitigationAction)) {
+            apiKey.setStatus(ApiKeyStatus.SUSPENDED);
+            keyStatePersistenceService.persistKeyState(
+                    apiKey.getId(),
+                    ApiKeyStatus.SUSPENDED,
+                    currentCount,
+                    apiKey.getCurrentWindowStart(),
+                    now,
+                    riskScore,
+                    mitigationAction,
+                    regionToCheck,
+                    anomaliesJson,
+                    now,
+                    currentCount,
+                    actualDailyCalls
+            );
+            keyStatePersistenceService.recordSecurityAudit(
+                    apiKey,
+                    "KEY_AUTO_SUSPENDED",
+                    "Automated suspension triggered due to critical traffic anomalies: " + String.join(" ", anomalies),
+                    riskScore
+            );
+            log.warn("API key {} automatically SUSPENDED due to critical risk score {}. Anomalies: {}", apiKey.getId(), riskScore, anomalies);
+            return EnforcementResult.denied(403, "KEY_AUTO_SUSPENDED",
+                    "Access blocked: this API key was automatically suspended due to abnormal traffic or security policy violations.",
+                    riskScore, mitigationAction, 0, anomalies);
+        }
+
+        if ("THROTTLE".equals(mitigationAction)) {
+            if (currentCount > throttledLimit) {
                 keyStatePersistenceService.persistKeyState(
                         apiKey.getId(),
-                        ApiKeyStatus.SUSPENDED,
+                        null,
                         currentCount,
                         apiKey.getCurrentWindowStart(),
                         now,
+                        riskScore,
+                        mitigationAction,
+                        regionToCheck,
+                        anomaliesJson,
+                        now,
+                        currentCount,
+                        actualDailyCalls
+                );
+                keyStatePersistenceService.recordSecurityAudit(
+                        apiKey,
+                        "KEY_THROTTLED",
+                        "Traffic throttled to " + throttledLimit + " req/min (" + currentCount + " req/min observed): " + String.join(" ", anomalies),
                         riskScore
                 );
-                keyStatePersistenceService.recordSecurityAudit(
-                        apiKey,
-                        "KEY_AUTO_SUSPENDED",
-                        "Auto-suspended key (risk score " + riskScore + "): " + String.join("; ", anomalies)
-                );
-                log.warn("API key {} automatically SUSPENDED due to high risk score {}. Anomalies: {}", apiKey.getId(), riskScore, anomalies);
-                return EnforcementResult.denied(403, "KEY_AUTO_SUSPENDED",
-                        "Key automatically SUSPENDED due to high risk score (" + riskScore + "). Anomalies: " + String.join("; ", anomalies),
-                        riskScore, anomalies);
-            } else if ("THROTTLE".equals(riskAction)) {
-                int throttledLimit = Math.min(10, configuredRateLimit);
-                if (currentCount > throttledLimit) {
-                    keyStatePersistenceService.persistKeyState(
-                            apiKey.getId(),
-                            null,
-                            currentCount,
-                            apiKey.getCurrentWindowStart(),
-                            now,
-                            riskScore
-                    );
-                    keyStatePersistenceService.recordSecurityAudit(
-                            apiKey,
-                            "KEY_THROTTLED",
-                            "Throttled key to " + throttledLimit + " req/min (risk score " + riskScore + "): " + String.join("; ", anomalies)
-                    );
-                    log.warn("API key {} THROTTLED due to high risk score {}. Limit: {} rpm", apiKey.getId(), riskScore, throttledLimit);
-                    return EnforcementResult.denied(429, "THROTTLED_HIGH_RISK",
-                            "Request throttled to " + throttledLimit + " req/min due to elevated behavioral risk score (" + riskScore + ")",
-                            riskScore, anomalies);
-                }
-            } else {
-                keyStatePersistenceService.recordSecurityAudit(
-                        apiKey,
-                        "RISK_ALERT_TRIGGERED",
-                        "High behavioral risk alert (score " + riskScore + ", action ALERT_ONLY): " + String.join("; ", anomalies)
-                );
-                log.warn("ALERT: High behavioral risk detected for API key {} (score: {}). Anomalies: {}", apiKey.getId(), riskScore, anomalies);
+                log.warn("API key {} THROTTLED due to elevated risk score {} (count: {}, throttled limit: {} rpm)",
+                        apiKey.getId(), riskScore, currentCount, throttledLimit);
+                return EnforcementResult.denied(429, "THROTTLED_HIGH_RISK",
+                        "Request throttled to an effective limit of " + throttledLimit + " req/min due to unusual traffic volume.",
+                        riskScore, mitigationAction, throttledLimit, anomalies);
             }
+            keyStatePersistenceService.recordSecurityAudit(
+                    apiKey,
+                    "KEY_THROTTLED",
+                    "Effective limit restricted to " + throttledLimit + " req/min due to elevated traffic: " + String.join(" ", anomalies),
+                    riskScore
+            );
+            log.warn("API key {} under THROTTLE policy (score: {}, count: {}/{} rpm). Anomalies: {}",
+                    apiKey.getId(), riskScore, currentCount, throttledLimit, anomalies);
+        } else if ("ALERT_ONLY".equals(mitigationAction)) {
+            keyStatePersistenceService.recordSecurityAudit(
+                    apiKey,
+                    "RISK_ALERT_TRIGGERED",
+                    "Moderate anomaly alert recorded while permitting traffic: " + String.join(" ", anomalies),
+                    riskScore
+            );
+            log.warn("ALERT: Suspicious activity detected for API key {} (score: {}, action ALERT_ONLY). Anomalies: {}", apiKey.getId(), riskScore, anomalies);
         }
+
+        int effectiveLimit = "THROTTLE".equals(mitigationAction) ? throttledLimit : configuredRateLimit;
 
         // 7. Standard Rate Limit Check
         if (currentCount > configuredRateLimit) {
@@ -311,11 +436,17 @@ public class GatewayEnforcementService {
                     currentCount,
                     apiKey.getCurrentWindowStart(),
                     now,
-                    riskScore
+                    riskScore,
+                    mitigationAction,
+                    regionToCheck,
+                    anomaliesJson,
+                    now,
+                    currentCount,
+                    actualDailyCalls
             );
             return EnforcementResult.denied(429, "TOO_MANY_REQUESTS",
-                    "Rate limit exceeded (" + configuredRateLimit + " requests/min)",
-                    riskScore, anomalies);
+                    "Rate limit exceeded (" + configuredRateLimit + " requests/min).",
+                    riskScore, mitigationAction, configuredRateLimit, anomalies);
         }
 
         keyStatePersistenceService.persistKeyState(
@@ -324,9 +455,26 @@ public class GatewayEnforcementService {
                 currentCount,
                 apiKey.getCurrentWindowStart(),
                 now,
-                riskScore
+                riskScore,
+                mitigationAction,
+                regionToCheck,
+                anomaliesJson,
+                now,
+                currentCount,
+                actualDailyCalls
         );
-        return EnforcementResult.ok(riskScore, anomalies);
+        return EnforcementResult.ok(riskScore, mitigationAction, effectiveLimit, anomalies);
+    }
+
+    private String serializeAnomalies(List<RiskAnomalyDetail> details) {
+        if (details == null || details.isEmpty()) {
+            return "[]";
+        }
+        try {
+            return objectMapper.writeValueAsString(details);
+        } catch (Exception e) {
+            return "[]";
+        }
     }
 
     private List<String> parseRestrictions(String restrictionsStr) {

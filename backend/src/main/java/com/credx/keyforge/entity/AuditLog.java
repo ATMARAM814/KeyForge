@@ -47,6 +47,9 @@ public class AuditLog {
     @Column(name = "details", length = 1000)
     private String details;
 
+    @Column(name = "risk_score")
+    private Integer riskScore;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

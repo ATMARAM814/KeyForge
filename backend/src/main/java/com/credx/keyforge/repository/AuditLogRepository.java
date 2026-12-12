@@ -27,4 +27,23 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, String> {
             @Param("actorUserId") String actorUserId,
             @Param("actions") Collection<String> actions,
             Pageable pageable);
+
+    @Query("SELECT a FROM AuditLog a WHERE (" +
+           "a.organizationId IN :orgIds " +
+           "OR a.actorUserId = :providerUserId " +
+           "OR (a.targetType = 'SERVICE' AND a.targetId IN :serviceIds) " +
+           "OR (a.targetType = 'API_KEY' AND a.targetId IN :apiKeyIds)" +
+           ") AND a.action IN :actions ORDER BY a.createdAt DESC")
+    Page<AuditLog> findForProvider(
+            @Param("orgIds") List<String> orgIds,
+            @Param("providerUserId") String providerUserId,
+            @Param("serviceIds") List<String> serviceIds,
+            @Param("apiKeyIds") List<String> apiKeyIds,
+            @Param("actions") Collection<String> actions,
+            Pageable pageable);
+
+    List<AuditLog> findTop25ByTargetTypeAndTargetIdAndActionInOrderByCreatedAtDesc(
+            String targetType,
+            String targetId,
+            Collection<String> actions);
 }

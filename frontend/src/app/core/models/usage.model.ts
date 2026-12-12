@@ -29,3 +29,10 @@ export interface DashboardStats {
   errorRatePercent: number;
   totalProjects: number;
 }
+
+export interface UsageCallsSummary {
+  totalCalls: number;
+  successfulCalls: number;
+  failedCalls: number;
+  avgLatencyMs: number;
+}

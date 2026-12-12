@@ -15,12 +15,41 @@ import { AuthService } from '../../core/services/auth.service';
     <div class="kf-sidebar-shell">
       <mat-nav-list class="kf-sidebar">
       <div class="kf-sidebar-header">
-        @if (userModeService.isDeveloper()) {
+        @if (userModeService.isAdmin()) {
+          <span class="kf-role-label">Platform Admin</span>
+        } @else if (userModeService.isDeveloper()) {
           <span class="kf-role-label">Developer</span>
         } @else {
           <span class="kf-role-label">Provider</span>
         }
       </div>
+
+      @if (userModeService.isAdmin()) {
+        <a mat-list-item routerLink="/admin-console" routerLinkActive="kf-sidebar__item--active">
+          <mat-icon matListItemIcon class="kf-nav-icon">admin_panel_settings</mat-icon>
+          <span matListItemTitle>Admin Dashboard</span>
+        </a>
+
+        <a mat-list-item routerLink="/provider/services" routerLinkActive="kf-sidebar__item--active">
+          <mat-icon matListItemIcon class="kf-nav-icon">inventory_2</mat-icon>
+          <span matListItemTitle>All Services</span>
+        </a>
+
+        <a mat-list-item routerLink="/provider/issued-keys" routerLinkActive="kf-sidebar__item--active">
+          <mat-icon matListItemIcon class="kf-nav-icon">vpn_key</mat-icon>
+          <span matListItemTitle>All Issued Keys</span>
+        </a>
+
+        <a mat-list-item routerLink="/marketplace" routerLinkActive="kf-sidebar__item--active">
+          <mat-icon matListItemIcon class="kf-nav-icon">storefront</mat-icon>
+          <span matListItemTitle>Marketplace</span>
+        </a>
+
+        <a mat-list-item routerLink="/playground" routerLinkActive="kf-sidebar__item--active">
+          <mat-icon matListItemIcon class="kf-nav-icon">terminal</mat-icon>
+          <span matListItemTitle>API Testing Console</span>
+        </a>
+      }
 
       @if (userModeService.isDeveloper()) {
         <a mat-list-item routerLink="/marketplace" routerLinkActive="kf-sidebar__item--active">
@@ -44,15 +73,15 @@ import { AuthService } from '../../core/services/auth.service';
         </a>
       }
 
-      @if (userModeService.isProvider()) {
+      @if (userModeService.isProvider() && !userModeService.isAdmin()) {
         <a mat-list-item routerLink="/provider/services" routerLinkActive="kf-sidebar__item--active">
           <mat-icon matListItemIcon class="kf-nav-icon">inventory_2</mat-icon>
           <span matListItemTitle>Services</span>
         </a>
 
-        <a mat-list-item routerLink="/projects" routerLinkActive="kf-sidebar__item--active">
-          <mat-icon matListItemIcon class="kf-nav-icon">folder_special</mat-icon>
-          <span matListItemTitle>Projects</span>
+        <a mat-list-item routerLink="/provider/issued-keys" routerLinkActive="kf-sidebar__item--active">
+          <mat-icon matListItemIcon class="kf-nav-icon">vpn_key</mat-icon>
+          <span matListItemTitle>Issued Keys</span>
         </a>
 
         <a mat-list-item routerLink="/dashboard" routerLinkActive="kf-sidebar__item--active">
@@ -67,14 +96,6 @@ import { AuthService } from '../../core/services/auth.service';
         <mat-icon matListItemIcon class="kf-nav-icon">history</mat-icon>
         <span matListItemTitle>Audit Log</span>
       </a>
-
-      @if (sessionState.currentUser()?.role === 'ADMIN') {
-        <mat-divider style="margin: 8px 12px; border-top-color: #f4f4f5;"></mat-divider>
-        <a mat-list-item routerLink="/admin-console" routerLinkActive="kf-sidebar__item--active">
-          <mat-icon matListItemIcon class="kf-nav-icon">admin_panel_settings</mat-icon>
-          <span matListItemTitle>Admin</span>
-        </a>
-      }
       </mat-nav-list>
 
       <div class="kf-sidebar-footer">

@@ -110,6 +110,16 @@ public class MarketplaceController {
         return ResponseEntity.ok(serviceListingService.getProviderRateLimitRequests());
     }
 
+    @GetMapping({"/provider/issued-keys", "/services/provider/issued-keys"})
+    public ResponseEntity<List<ProviderIssuedKeyResponse>> getProviderIssuedKeys() {
+        return ResponseEntity.ok(serviceListingService.getProviderIssuedKeys());
+    }
+
+    @GetMapping({"/provider/issued-keys/{apiKeyId}/inspect", "/services/provider/issued-keys/{apiKeyId}/inspect"})
+    public ResponseEntity<ProviderIssuedKeyInspectResponse> inspectProviderIssuedKey(@PathVariable String apiKeyId) {
+        return ResponseEntity.ok(serviceListingService.inspectProviderIssuedKey(apiKeyId));
+    }
+
     @PostMapping({"/provider/rate-limit-requests/{keyId}/approve", "/services/provider/rate-limit-requests/{keyId}/approve"})
     public ResponseEntity<ApiKeyResponse> approveRateLimitRequest(@PathVariable String keyId) {
         return ResponseEntity.ok(serviceListingService.approveRateLimitRequest(keyId));

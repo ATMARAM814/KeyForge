@@ -69,8 +69,8 @@ public class TrustedRegionResolver {
         return switch (code) {
             case "US", "CA", "NA" -> "US";
             case "EU", "GB", "UK", "DE", "FR", "NL", "ES", "IT", "SE", "IE", "PL" -> "EU";
-            case "IN" -> "IN";
-            case "APAC", "JP", "SG", "AU", "KR", "TW", "HK" -> "APAC";
+            case "APAC", "IN", "JP", "SG", "AU", "KR", "TW", "HK" -> "APAC";
+            case "MEA", "AE", "SA", "ZA", "EG", "NG", "KE" -> "MEA";
             case "LATAM", "BR", "MX", "AR", "CL", "CO" -> "LATAM";
             default -> code;
         };

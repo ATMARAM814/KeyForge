@@ -137,11 +137,26 @@ public class ApiKey {
 
     @Column(name = "risk_action", length = 50)
     @Builder.Default
-    private String riskAction = "ALERT_ONLY";
+    private String riskAction = "ALLOW";
 
     @Column(name = "behavioral_risk_score")
     @Builder.Default
     private Integer behavioralRiskScore = 0;
+
+    @Column(name = "last_observed_region", length = 100)
+    private String lastObservedRegion;
+
+    @Column(name = "last_risk_anomalies", length = 2000)
+    private String lastRiskAnomalies;
+
+    @Column(name = "last_evaluated_at")
+    private Instant lastEvaluatedAt;
+
+    @Column(name = "last_evaluated_rpm")
+    private Integer lastEvaluatedRpm;
+
+    @Column(name = "last_evaluated_daily_count")
+    private Long lastEvaluatedDailyCount;
 
     @Column(name = "tags", length = 500)
     private String tags;

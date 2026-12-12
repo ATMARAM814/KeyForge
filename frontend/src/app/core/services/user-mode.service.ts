@@ -16,6 +16,10 @@ export class UserModeService {
     return this.currentRole() === 'DEVELOPER';
   }
 
+  isAdmin(): boolean {
+    return this.currentRole() === 'ADMIN';
+  }
+
   isProvider(): boolean {
     return this.currentRole() === 'PROVIDER' || this.currentRole() === 'ADMIN';
   }

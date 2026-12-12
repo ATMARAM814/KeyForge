@@ -7,16 +7,20 @@ import com.credx.keyforge.dto.usage.ErrorLogItem;
 import com.credx.keyforge.dto.usage.KeyErrorSummary;
 import com.credx.keyforge.dto.usage.PlatformUsageSummaryResponse;
 import com.credx.keyforge.dto.usage.UsageAnalyticsResponse;
+import com.credx.keyforge.dto.usage.UsageCallsSummaryResponse;
 import com.credx.keyforge.entity.ApiKey;
 import com.credx.keyforge.entity.ApiKeyStatus;
 import com.credx.keyforge.entity.ApiKeyUsageLog;
 import com.credx.keyforge.entity.Project;
+import com.credx.keyforge.entity.Role;
+import com.credx.keyforge.entity.User;
 import com.credx.keyforge.exception.ResourceNotFoundException;
 import com.credx.keyforge.repository.ApiKeyRepository;
 import com.credx.keyforge.repository.ApiKeyUsageLogRepository;
-import com.credx.keyforge.repository.ProjectRepository;
-import com.credx.keyforge.dto.usage.PlatformUsageSummaryResponse;
 import com.credx.keyforge.repository.OrganizationRepository;
+import com.credx.keyforge.repository.ProjectRepository;
+import com.credx.keyforge.repository.ServiceListingRepository;
+import com.credx.keyforge.repository.UserRepository;
 import com.credx.keyforge.util.DateFormatUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -40,6 +44,8 @@ public class UsageAnalyticsService {
     private final ApiKeyRepository apiKeyRepository;
     private final ProjectRepository projectRepository;
     private final OrganizationRepository organizationRepository;
+    private final ServiceListingRepository serviceListingRepository;
+    private final UserRepository userRepository;
     private final OrganizationAccessService accessService;
 
     @Transactional(readOnly = true)
@@ -100,12 +106,32 @@ public class UsageAnalyticsService {
     }
 
     @Transactional(readOnly = true)
+    public boolean isProviderAccount(String userId) {
+        return userRepository.findById(userId)
+                .map(User::getRole)
+                .map(role -> role == Role.PROVIDER)
+                .orElse(false);
+    }
+
+    @Transactional(readOnly = true)
     public DashboardStatsResponse getDashboardStats(String userId, String organizationId) {
         accessService.requireMembership(userId, organizationId);
 
-        List<Project> projects = projectRepository.findAllByOrganizationId(organizationId);
-
         Instant startOfToday = Instant.now().truncatedTo(ChronoUnit.DAYS);
+
+        if (isProviderAccount(userId)) {
+            long totalCallsToday = usageLogRepository.countByProviderUserIdSince(userId, startOfToday);
+            long totalErrorsToday = usageLogRepository.countByProviderUserIdSinceAndStatusCodeGreaterThanEqual(
+                    userId, startOfToday, 400);
+            long activeKeyCount = apiKeyRepository.findAllIssuedKeysForProvider(userId).stream()
+                    .filter(k -> k.getStatus() == ApiKeyStatus.ACTIVE)
+                    .count();
+            long listedServicesCount = serviceListingRepository.findByProviderUserIdOrderByCreatedAtDesc(userId).size();
+            double errorRate = totalCallsToday == 0 ? 0.0 : (totalErrorsToday * 100.0) / totalCallsToday;
+            return new DashboardStatsResponse(totalCallsToday, activeKeyCount, round2(errorRate), listedServicesCount);
+        }
+
+        List<Project> projects = projectRepository.findAllByOrganizationId(organizationId);
 
         long totalCallsToday = 0;
         long totalErrorsToday = 0;
@@ -131,13 +157,49 @@ public class UsageAnalyticsService {
     }
 
     @Transactional(readOnly = true)
+    public UsageCallsSummaryResponse getUsageCallsSummary(String userId, String organizationId, boolean todayOnly) {
+        accessService.requireMembership(userId, organizationId);
+        Instant since = todayOnly ? Instant.now().truncatedTo(ChronoUnit.DAYS) : Instant.EPOCH;
+
+        long totalCalls;
+        long failedCalls;
+        Double avgLatency;
+        if (isProviderAccount(userId)) {
+            totalCalls = usageLogRepository.countByProviderUserIdSince(userId, since);
+            failedCalls = usageLogRepository.countByProviderUserIdSinceAndStatusCodeGreaterThanEqual(userId, since, 400);
+            avgLatency = usageLogRepository.avgLatencyByProviderUserIdSince(userId, since);
+        } else {
+            totalCalls = usageLogRepository.countByOrganizationIdSince(organizationId, since);
+            failedCalls = usageLogRepository.countByOrganizationIdSinceAndStatusCodeGreaterThanEqual(organizationId, since, 400);
+            avgLatency = usageLogRepository.avgLatencyByOrganizationIdSince(organizationId, since);
+        }
+
+        long successfulCalls = Math.max(0L, totalCalls - failedCalls);
+        long roundedLatency = avgLatency != null ? Math.round(avgLatency) : 0L;
+        return new UsageCallsSummaryResponse(totalCalls, successfulCalls, failedCalls, roundedLatency);
+    }
+
+    @Transactional(readOnly = true)
     public ErrorAnalyticsResponse getErrorAnalytics(String userId, String organizationId) {
         accessService.requireMembership(userId, organizationId);
 
-        List<Project> projects = projectRepository.findAllByOrganizationId(organizationId);
         Instant startOfToday = Instant.now().truncatedTo(ChronoUnit.DAYS);
+        long totalCallsToday;
+        List<ApiKey> scopedKeys;
 
-        long totalCallsToday = 0;
+        if (isProviderAccount(userId)) {
+            totalCallsToday = usageLogRepository.countByProviderUserIdSince(userId, startOfToday);
+            scopedKeys = apiKeyRepository.findAllIssuedKeysForProvider(userId);
+        } else {
+            List<Project> projects = projectRepository.findAllByOrganizationId(organizationId);
+            totalCallsToday = 0;
+            scopedKeys = new java.util.ArrayList<>();
+            for (Project project : projects) {
+                totalCallsToday += usageLogRepository.countByProjectIdSince(project.getId(), startOfToday);
+                scopedKeys.addAll(apiKeyRepository.findAllByProjectId(project.getId()));
+            }
+        }
+
         long totalErrorsToday = 0;
         long rateLimitErrorsToday = 0;
         long otherErrorsToday = 0;
@@ -145,62 +207,58 @@ public class UsageAnalyticsService {
         List<KeyErrorSummary> keySummaries = new java.util.ArrayList<>();
         List<ErrorLogItem> recentLogs = new java.util.ArrayList<>();
 
-        for (Project project : projects) {
-            totalCallsToday += usageLogRepository.countByProjectIdSince(project.getId(), startOfToday);
-            List<ApiKey> keys = apiKeyRepository.findAllByProjectId(project.getId());
-            for (ApiKey key : keys) {
-                List<ApiKeyUsageLog> logs = usageLogRepository.findAllByApiKeyIdAndOccurredAtAfter(key.getId(), startOfToday);
-                long blockedCount = 0;
-                int currentCount = key.getCurrentWindowCount() == null ? 0 : key.getCurrentWindowCount();
-                int limit = key.getRateLimitPerMinute();
+        for (ApiKey key : scopedKeys) {
+            List<ApiKeyUsageLog> logs = usageLogRepository.findAllByApiKeyIdAndOccurredAtAfter(key.getId(), startOfToday);
+            long blockedCount = 0;
+            int currentCount = key.getCurrentWindowCount() == null ? 0 : key.getCurrentWindowCount();
+            int limit = key.getRateLimitPerMinute();
 
-                for (ApiKeyUsageLog log : logs) {
-                    if (log.getStatusCode() != null && log.getStatusCode() >= 400) {
-                        totalErrorsToday++;
-                        if (log.getStatusCode() == 429) {
-                            rateLimitErrorsToday++;
-                            blockedCount++;
-                        } else {
-                            otherErrorsToday++;
-                        }
-
-                        String reason = switch (log.getStatusCode()) {
-                            case 429 -> "Rate limit exceeded (" + currentCount + "/" + limit + " req/min)";
-                            case 401 -> "Unauthorized / Invalid or revoked API key (401)";
-                            case 403 -> "Forbidden — endpoint or restriction policy denied (403)";
-                            case 404 -> "Endpoint route not offered by service provider (404)";
-                            case 405 -> "HTTP method not permitted on this endpoint (405)";
-                            default -> "HTTP Error " + log.getStatusCode();
-                        };
-
-                        Instant time = log.getOccurredAt() != null ? log.getOccurredAt() : Instant.now();
-
-                        recentLogs.add(new ErrorLogItem(
-                                log.getId() != null ? log.getId() : java.util.UUID.randomUUID().toString(),
-                                key.getName() != null ? key.getName() : "API Key",
-                                key.getKeyPrefix() != null ? key.getKeyPrefix() : "kf_",
-                                log.getEndpoint() != null ? log.getEndpoint() : "/api",
-                                log.getHttpMethod() != null ? log.getHttpMethod() : "GET",
-                                log.getStatusCode(),
-                                reason,
-                                time
-                        ));
+            for (ApiKeyUsageLog log : logs) {
+                if (log.getStatusCode() != null && log.getStatusCode() >= 400) {
+                    totalErrorsToday++;
+                    if (log.getStatusCode() == 429) {
+                        rateLimitErrorsToday++;
+                        blockedCount++;
+                    } else {
+                        otherErrorsToday++;
                     }
-                }
 
-                boolean isRateLimited = currentCount >= limit;
-                if (blockedCount > 0 || isRateLimited || logs.stream().anyMatch(l -> l.getStatusCode() != null && l.getStatusCode() >= 400)) {
-                    keySummaries.add(new KeyErrorSummary(
-                            key.getId(),
+                    String reason = switch (log.getStatusCode()) {
+                        case 429 -> "Rate limit / throttle exceeded (" + currentCount + "/" + limit + " req/min)";
+                        case 401 -> "Unauthorized / Invalid or revoked API key (401)";
+                        case 403 -> "Forbidden — policy or auto-suspend denied (403)";
+                        case 404 -> "Endpoint route not offered by service provider (404)";
+                        case 405 -> "HTTP method not permitted on this endpoint (405)";
+                        default -> "HTTP Error " + log.getStatusCode();
+                    };
+
+                    Instant time = log.getOccurredAt() != null ? log.getOccurredAt() : Instant.now();
+
+                    recentLogs.add(new ErrorLogItem(
+                            log.getId() != null ? log.getId() : java.util.UUID.randomUUID().toString(),
                             key.getName() != null ? key.getName() : "API Key",
                             key.getKeyPrefix() != null ? key.getKeyPrefix() : "kf_",
-                            limit,
-                            currentCount,
-                            blockedCount,
-                            isRateLimited,
-                            key.getLastUsedAt()
+                            log.getEndpoint() != null ? log.getEndpoint() : "/api",
+                            log.getHttpMethod() != null ? log.getHttpMethod() : "GET",
+                            log.getStatusCode(),
+                            reason,
+                            time
                     ));
                 }
+            }
+
+            boolean isRateLimited = currentCount >= limit;
+            if (blockedCount > 0 || isRateLimited || logs.stream().anyMatch(l -> l.getStatusCode() != null && l.getStatusCode() >= 400)) {
+                keySummaries.add(new KeyErrorSummary(
+                        key.getId(),
+                        key.getName() != null ? key.getName() : "API Key",
+                        key.getKeyPrefix() != null ? key.getKeyPrefix() : "kf_",
+                        limit,
+                        currentCount,
+                        blockedCount,
+                        isRateLimited,
+                        key.getLastUsedAt()
+                ));
             }
         }
 

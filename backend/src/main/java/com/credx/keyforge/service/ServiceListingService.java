@@ -4,6 +4,9 @@ import com.credx.keyforge.dto.apikey.ApiKeyCreatedResponse;
 import com.credx.keyforge.dto.apikey.ApiKeyResponse;
 import com.credx.keyforge.dto.marketplace.CreateServiceListingRequest;
 import com.credx.keyforge.dto.marketplace.DeclaredEndpointPermission;
+import com.credx.keyforge.dto.marketplace.ProviderIssuedKeyInspectResponse;
+import com.credx.keyforge.dto.marketplace.ProviderIssuedKeyResponse;
+import com.credx.keyforge.dto.marketplace.RiskAnomalyDetail;
 import com.credx.keyforge.dto.marketplace.ServiceInvocationRequest;
 import com.credx.keyforge.dto.marketplace.ServiceInvocationResponse;
 import com.credx.keyforge.dto.marketplace.ServiceListingResponse;
@@ -43,6 +46,7 @@ public class ServiceListingService {
     private final ApiKeyValidationService validationService;
     private final GatewayEnforcementService gatewayEnforcementService;
     private final UsageLoggingService usageLoggingService;
+    private final ApiKeyUsageLogRepository usageLogRepository;
     private final AuditLogRepository auditLogRepository;
     private final CredentialEncryptionService credentialEncryptionService;
     private final ObjectMapper objectMapper;
@@ -129,6 +133,11 @@ public class ServiceListingService {
         AuthenticatedUser current = currentUserProvider.get();
         if (current.getRole() != Role.PROVIDER && current.getRole() != Role.ADMIN) {
             throw new ForbiddenOperationException("Only Provider accounts can view provider service listings");
+        }
+        if (current.getRole() == Role.ADMIN) {
+            return serviceRepository.findAllByOrderByCreatedAtDesc().stream()
+                    .map(ServiceListingResponse::from)
+                    .toList();
         }
         return serviceRepository.findByProviderUserIdOrderByCreatedAtDesc(current.getUserId()).stream()
                 .map(ServiceListingResponse::from)
@@ -224,7 +233,7 @@ public class ServiceListingService {
         listing = serviceRepository.save(listing);
 
         auditLogRepository.save(AuditLog.builder()
-                .organizationId("provider-org")
+                .organizationId(resolveProviderOrgId(current.getUserId()))
                 .actorUserId(current.getUserId())
                 .actorEmail(current.getEmail())
                 .action(targetStatus == ServiceStatus.DRAFT ? "SERVICE_DRAFT_SAVED" : "SERVICE_PUBLISHED")
@@ -284,6 +293,33 @@ public class ServiceListingService {
 
         String declaredEndpointsJson = normalizeEndpoints(request.declaredEndpoints(), request.category(), trimmedEndpointUrl);
 
+        List<String> editedFields = detectEditedFields(
+                listing,
+                request.name().trim(),
+                request.category(),
+                request.description().trim(),
+                trimmedEndpointUrl,
+                cleanHealthPath,
+                pricingTier,
+                billingUnit,
+                pricePerUnitUsd,
+                defRateLimit,
+                maxRateLimit,
+                declaredEndpointsJson,
+                authType,
+                headerName,
+                request.upstreamSecret(),
+                request.status(),
+                request.documentation(),
+                request.samplePayload(),
+                request.sampleResponse(),
+                request.sampleErrorResponse(),
+                errorCode,
+                request.maxExpiryDays(),
+                request.allowNeverExpires(),
+                request.requireIpAllowlistForProduction()
+        );
+
         listing.setName(request.name().trim());
         listing.setCategory(request.category());
         listing.setDescription(request.description().trim());
@@ -317,14 +353,18 @@ public class ServiceListingService {
 
         listing = serviceRepository.save(listing);
 
+        String editSummary = editedFields.isEmpty()
+                ? "Updated service configuration for: " + listing.getName() + " (status: " + listing.getStatus() + ")"
+                : "Updated service '" + listing.getName() + "' — modified: " + String.join(", ", editedFields) + " (status: " + listing.getStatus() + ")";
+
         auditLogRepository.save(AuditLog.builder()
-                .organizationId("provider-org")
+                .organizationId(resolveProviderOrgId(current.getUserId()))
                 .actorUserId(current.getUserId())
                 .actorEmail(current.getEmail())
                 .action("SERVICE_UPDATED")
                 .targetType("SERVICE")
                 .targetId(listing.getId())
-                .details("Updated service configuration for: " + listing.getName() + " (status: " + listing.getStatus() + ")")
+                .details(editSummary)
                 .build());
 
         return ServiceListingResponse.from(listing);
@@ -352,7 +392,7 @@ public class ServiceListingService {
         };
 
         auditLogRepository.save(AuditLog.builder()
-                .organizationId("provider-org")
+                .organizationId(resolveProviderOrgId(current.getUserId()))
                 .actorUserId(current.getUserId())
                 .actorEmail(current.getEmail())
                 .action(action)
@@ -375,7 +415,7 @@ public class ServiceListingService {
         }
 
         auditLogRepository.save(AuditLog.builder()
-                .organizationId("provider-org")
+                .organizationId(resolveProviderOrgId(current.getUserId()))
                 .actorUserId(current.getUserId())
                 .actorEmail(current.getEmail())
                 .action("SERVICE_DELETED")
@@ -603,7 +643,8 @@ public class ServiceListingService {
                 .spendCapUsd(request != null ? request.spendCapUsd() : null)
                 .alertChannel(request != null && request.alertChannel() != null ? request.alertChannel() : "EMAIL")
                 .alertWebhookUrl(request != null ? request.alertWebhookUrl() : null)
-                .riskAction(request != null && request.riskAction() != null ? request.riskAction() : "ALERT_ONLY")
+                // System-controlled severity policy; developers cannot override mitigation action
+                .riskAction("ALLOW")
                 .behavioralRiskScore(0)
                 .tags(request != null && request.tags() != null ? String.join(",", request.tags()) : null)
                 .build();
@@ -616,10 +657,13 @@ public class ServiceListingService {
                 .action("API_KEY_CREATED")
                 .targetType("API_KEY")
                 .targetId(apiKey.getId())
-                .details("Subscribed to " + service.getName() + " (" + targetEnv + ")")
+                .details("Issued key '" + apiKey.getName() + "' (" + apiKey.getKeyPrefix() + ") for " + service.getName()
+                        + " [" + targetEnv + "] by " + user.getFullName() + " (" + user.getEmail() + ")")
                 .build());
 
-        ApiKeyResponse response = ApiKeyResponse.from(apiKey);
+        ApiKeyResponse response = current.getRole() == Role.DEVELOPER
+                ? ApiKeyResponse.forDeveloper(apiKey)
+                : ApiKeyResponse.from(apiKey);
         return new ApiKeyCreatedResponse(response, generated.fullKey());
     }
 
@@ -627,7 +671,9 @@ public class ServiceListingService {
     public List<ApiKeyResponse> getMySubscribedKeys() {
         AuthenticatedUser current = currentUserProvider.get();
         return apiKeyRepository.findAllByUserId(current.getUserId()).stream()
-                .map(ApiKeyResponse::from)
+                .map(current.getRole() == Role.DEVELOPER
+                        ? ApiKeyResponse::forDeveloper
+                        : ApiKeyResponse::from)
                 .toList();
     }
 
@@ -637,9 +683,143 @@ public class ServiceListingService {
         if (current.getRole() != Role.PROVIDER && current.getRole() != Role.ADMIN) {
             throw new ForbiddenOperationException("Only Provider accounts can view rate-limit elevation requests");
         }
-        return apiKeyRepository.findAllRateLimitRequestsForProvider(current.getUserId()).stream()
+        List<ApiKey> keys = current.getRole() == Role.ADMIN
+                ? apiKeyRepository.findAllRateLimitRequestsPlatformWide()
+                : apiKeyRepository.findAllRateLimitRequestsForProvider(current.getUserId());
+        return keys.stream()
                 .map(ApiKeyResponse::from)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ProviderIssuedKeyResponse> getProviderIssuedKeys() {
+        AuthenticatedUser current = currentUserProvider.get();
+        if (current.getRole() != Role.PROVIDER && current.getRole() != Role.ADMIN) {
+            throw new ForbiddenOperationException("Only Provider accounts can view issued keys for listed services");
+        }
+        List<ApiKey> keys = current.getRole() == Role.ADMIN
+                ? apiKeyRepository.findAllKeysPlatformWide()
+                : apiKeyRepository.findAllIssuedKeysForProvider(current.getUserId());
+        return keys.stream()
+                .map(ProviderIssuedKeyResponse::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public ProviderIssuedKeyInspectResponse inspectProviderIssuedKey(String apiKeyId) {
+        AuthenticatedUser current = currentUserProvider.get();
+        if (current.getRole() != Role.PROVIDER && current.getRole() != Role.ADMIN) {
+            throw new ForbiddenOperationException("Only authorized Provider or Admin accounts can inspect behavioral risk details");
+        }
+
+        ApiKey apiKey = apiKeyRepository.findWithOrgDetailsById(apiKeyId)
+                .orElseThrow(() -> new ResourceNotFoundException("API Key not found: " + apiKeyId));
+
+        ServiceListing service = apiKey.getServiceListing();
+        if (service == null) {
+            throw new ForbiddenOperationException("Detailed behavioral risk inspection is only available for service marketplace keys");
+        }
+        if (current.getRole() != Role.ADMIN && !service.getProviderUserId().equals(current.getUserId())) {
+            throw new ForbiddenOperationException("You are not authorized to inspect behavioral risk telemetry for this API key");
+        }
+
+        Instant now = Instant.now();
+        Instant startOfToday = now.truncatedTo(java.time.temporal.ChronoUnit.DAYS);
+        long actualDailyRequests = usageLogRepository.countByApiKeyIdAndOccurredAtAfter(apiKey.getId(), startOfToday);
+
+        int currentLiveRpm = 0;
+        if (apiKey.getCurrentWindowStart() != null && !now.isAfter(apiKey.getCurrentWindowStart().plusSeconds(60))) {
+            currentLiveRpm = apiKey.getCurrentWindowCount() != null ? apiKey.getCurrentWindowCount() : 0;
+        }
+        Integer latestEvaluatedRpm = apiKey.getLastEvaluatedRpm() != null
+                ? apiKey.getLastEvaluatedRpm()
+                : (apiKey.getLastEvaluatedAt() != null ? currentLiveRpm : null);
+        Long latestEvaluatedDailyCount = apiKey.getLastEvaluatedDailyCount();
+
+        int score = apiKey.getBehavioralRiskScore() != null ? apiKey.getBehavioralRiskScore() : 0;
+        String severity = resolveRiskSeverity(score);
+        String mitigationAction = GatewayEnforcementService.resolveSystemMitigationAction(score);
+
+        int originalRateLimit = (apiKey.getRateLimitPerMinute() != null && apiKey.getRateLimitPerMinute() > 0)
+                ? apiKey.getRateLimitPerMinute()
+                : 60;
+        int effectiveRateLimit;
+        if (apiKey.getStatus() == ApiKeyStatus.SUSPENDED || apiKey.getStatus() == ApiKeyStatus.REVOKED || apiKey.getStatus() == ApiKeyStatus.EXPIRED) {
+            effectiveRateLimit = 0;
+        } else if ("THROTTLE".equals(mitigationAction)) {
+            effectiveRateLimit = Math.min(10, originalRateLimit);
+        } else {
+            effectiveRateLimit = originalRateLimit;
+        }
+
+        List<RiskAnomalyDetail> detectedAnomalies = parseRiskAnomalies(apiKey.getLastRiskAnomalies());
+        String explanation = buildDecisionExplanation(score, severity, mitigationAction, detectedAnomalies, apiKey.getLastEvaluatedAt(), effectiveRateLimit);
+        String accessImpactSummary = buildAccessImpactSummary(apiKey.getStatus(), mitigationAction, effectiveRateLimit, originalRateLimit);
+
+        List<AuditLog> securityAudits = auditLogRepository.findTop25ByTargetTypeAndTargetIdAndActionInOrderByCreatedAtDesc(
+                "API_KEY",
+                apiKey.getId(),
+                List.of("RISK_ALERT_TRIGGERED", "KEY_THROTTLED", "KEY_AUTO_SUSPENDED", "API_KEY_REACTIVATED")
+        );
+        Instant latestSecurityEventAt = securityAudits.isEmpty() ? null : securityAudits.get(0).getCreatedAt();
+        List<ProviderIssuedKeyInspectResponse.SecurityEventItem> securityEvents = securityAudits.stream()
+                .map(a -> new ProviderIssuedKeyInspectResponse.SecurityEventItem(
+                        a.getId(),
+                        a.getAction(),
+                        resolveSecurityEventTitle(a.getAction()),
+                        resolveSecurityEventSeverity(a.getAction(), a.getRiskScore()),
+                        a.getRiskScore(),
+                        sanitizeAuditDetailForTimeline(a.getDetails()),
+                        a.getCreatedAt()
+                ))
+                .toList();
+
+        Project project = apiKey.getProject();
+        Organization org = project != null ? project.getOrganization() : null;
+        User owner = org != null ? org.getOwner() : null;
+
+        return new ProviderIssuedKeyInspectResponse(
+                apiKey.getId(),
+                apiKey.getName(),
+                apiKey.getKeyPrefix(),
+                apiKey.getStatus(),
+                apiKey.getClientType() != null ? apiKey.getClientType() : "SERVER",
+                project != null ? project.getEnvironment() : Environment.DEVELOPMENT,
+                apiKey.getCreatedAt(),
+                apiKey.getExpiresAt(),
+                apiKey.getLastUsedAt(),
+                service.getId(),
+                service.getName(),
+                service.getCategory(),
+                service.getStatus(),
+                owner != null ? owner.getFullName() : (apiKey.getOwnerEmail() != null ? apiKey.getOwnerEmail() : "Unknown Developer"),
+                owner != null ? owner.getEmail() : apiKey.getOwnerEmail(),
+                apiKey.getOwnerEmail(),
+                org != null ? org.getName() : null,
+                project != null ? project.getName() : null,
+                score,
+                severity,
+                mitigationAction,
+                apiKey.getLastEvaluatedAt(),
+                apiKey.getExpectedRequestsPerDay(),
+                actualDailyRequests,
+                apiKey.getExpectedPeakPerMinute(),
+                currentLiveRpm,
+                latestEvaluatedRpm,
+                latestEvaluatedDailyCount,
+                apiKey.getTypicalRegions(),
+                apiKey.getLastObservedRegion(),
+                originalRateLimit,
+                effectiveRateLimit,
+                detectedAnomalies,
+                explanation,
+                accessImpactSummary,
+                latestSecurityEventAt,
+                securityEvents,
+                apiKey.getScopes(),
+                apiKey.getAllowedEndpoints(),
+                apiKey.getRestrictions()
+        );
     }
 
     @Transactional
@@ -755,7 +935,12 @@ public class ServiceListingService {
                     enforcement.httpStatus(),
                     latency
             );
-            throw new GatewayPolicyException(enforcement.httpStatus(), enforcement.errorCode(), enforcement.errorMessage());
+            throw new GatewayPolicyException(
+                    enforcement.httpStatus(),
+                    enforcement.errorCode(),
+                    enforcement.errorMessage(),
+                    enforcement.effectiveRateLimit()
+            );
         }
 
         usageLoggingService.recordUsage(
@@ -768,14 +953,24 @@ public class ServiceListingService {
 
         Object responseData = buildSimulatedResponse(service, request != null ? request.payload() : null, httpMethod, targetPath);
 
-        Map<String, Object> metrics = Map.of(
-                "tokensUsed", (int) (Math.random() * 120) + 40,
-                "rateLimitRemaining", Math.max(0, apiKey.getRateLimitPerMinute() - apiKey.getCurrentWindowCount()),
-                "rateLimitLimit", apiKey.getRateLimitPerMinute(),
-                "serviceTier", service.getPricingTier(),
-                "behavioralRiskScore", enforcement.riskScore(),
-                "riskAnomalies", enforcement.anomalies()
-        );
+        int effectiveLimit = enforcement.effectiveRateLimit() != null
+                ? enforcement.effectiveRateLimit()
+                : (apiKey.getRateLimitPerMinute() != null && apiKey.getRateLimitPerMinute() > 0 ? apiKey.getRateLimitPerMinute() : 60);
+
+        Map<String, Object> metrics = new LinkedHashMap<>();
+        metrics.put("tokensUsed", (int) (Math.random() * 120) + 40);
+        metrics.put("rateLimitRemaining", Math.max(0, effectiveLimit - apiKey.getCurrentWindowCount()));
+        metrics.put("rateLimitLimit", effectiveLimit);
+        metrics.put("serviceTier", service.getPricingTier());
+        if ("THROTTLE".equals(enforcement.mitigationAction())) {
+            metrics.put("accessStatus", "THROTTLED");
+            metrics.put("securityMessage", "Traffic is temporarily restricted to an effective limit of " + effectiveLimit + " req/min due to unusual request activity.");
+        } else if ("ALERT_ONLY".equals(enforcement.mitigationAction())) {
+            metrics.put("accessStatus", "WARNING");
+            metrics.put("securityMessage", "Unusual request activity was detected and logged. Your request succeeded under active policy limits.");
+        } else {
+            metrics.put("accessStatus", "NORMAL");
+        }
 
         return new ServiceInvocationResponse(
                 200,
@@ -1057,5 +1252,164 @@ public class ServiceListingService {
             }
         }
         return filtered.isEmpty() ? requested : filtered;
+    }
+
+    private String resolveProviderOrgId(String providerUserId) {
+        return membershipRepository.findAllByUserIdWithOrganization(providerUserId).stream()
+                .findFirst()
+                .map(m -> m.getOrganization().getId())
+                .orElse("provider-org");
+    }
+
+    private List<String> detectEditedFields(
+            ServiceListing existing,
+            String name,
+            ServiceCategory category,
+            String description,
+            String endpointUrl,
+            String healthCheckPath,
+            String pricingTier,
+            String billingUnit,
+            Double pricePerUnitUsd,
+            int defRateLimit,
+            int maxRateLimit,
+            String declaredEndpointsJson,
+            UpstreamAuthType authType,
+            String headerName,
+            String rawNewSecret,
+            ServiceStatus newStatus,
+            String documentation,
+            String samplePayload,
+            String sampleResponse,
+            String sampleErrorResponse,
+            Integer errorCode,
+            Integer maxExpiryDays,
+            Boolean allowNeverExpires,
+            Boolean requireIpAllowlist
+    ) {
+        List<String> changes = new ArrayList<>();
+        if (!Objects.equals(existing.getName(), name)) changes.add("name");
+        if (!Objects.equals(existing.getCategory(), category)) changes.add("category");
+        if (!Objects.equals(existing.getDescription(), description)) changes.add("description");
+        if (!Objects.equals(existing.getEndpointUrl(), endpointUrl)) changes.add("endpoint URL");
+        if (!Objects.equals(existing.getHealthCheckPath(), healthCheckPath)) changes.add("health check path");
+        if (!Objects.equals(existing.getPricingTier(), pricingTier)
+                || !Objects.equals(existing.getBillingUnit(), billingUnit)
+                || !Objects.equals(existing.getPricePerUnitUsd(), pricePerUnitUsd)) {
+            changes.add("pricing");
+        }
+        if (!Objects.equals(existing.getDefaultRateLimit(), defRateLimit)
+                || !Objects.equals(existing.getMaxRateLimit(), maxRateLimit)) {
+            changes.add("rate limits");
+        }
+        if (!Objects.equals(existing.getDeclaredEndpoints(), declaredEndpointsJson)) changes.add("endpoints");
+        if (!Objects.equals(existing.getUpstreamAuthType(), authType)
+                || !Objects.equals(existing.getUpstreamHeaderName(), headerName)
+                || (rawNewSecret != null && !rawNewSecret.isBlank())) {
+            changes.add("upstream authentication");
+        }
+        if (newStatus != null && !Objects.equals(existing.getStatus(), newStatus)) changes.add("status");
+        if (!Objects.equals(existing.getDocumentation(), documentation)) changes.add("documentation");
+        if (!Objects.equals(existing.getSamplePayload(), trimToNull(samplePayload))
+                || !Objects.equals(existing.getSampleResponse(), trimToNull(sampleResponse))
+                || !Objects.equals(existing.getSampleErrorResponse(), trimToNull(sampleErrorResponse))
+                || !Objects.equals(existing.getSampleErrorStatusCode(), errorCode)) {
+            changes.add("sample payloads/responses");
+        }
+        if ((maxExpiryDays != null && !Objects.equals(existing.getMaxExpiryDays(), maxExpiryDays))
+                || existing.isAllowNeverExpires() != Boolean.TRUE.equals(allowNeverExpires)
+                || existing.isRequireIpAllowlistForProduction() != Boolean.TRUE.equals(requireIpAllowlist)) {
+            changes.add("security/expiry policy");
+        }
+        return changes;
+    }
+
+    private String resolveRiskSeverity(int riskScore) {
+        if (riskScore >= 70) return "Critical";
+        if (riskScore >= 45) return "High";
+        if (riskScore >= 25) return "Moderate";
+        return "Normal";
+    }
+
+    private List<RiskAnomalyDetail> parseRiskAnomalies(String rawJson) {
+        if (rawJson == null || rawJson.isBlank()) {
+            return List.of();
+        }
+        try {
+            return objectMapper.readValue(rawJson, new TypeReference<List<RiskAnomalyDetail>>() {});
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
+    private String buildDecisionExplanation(
+            int score,
+            String severity,
+            String mitigationAction,
+            List<RiskAnomalyDetail> anomalies,
+            Instant lastEvaluatedAt,
+            int effectiveRateLimit
+    ) {
+        if (lastEvaluatedAt == null) {
+            return "No live API requests have been evaluated for this key yet. Normal access is permitted under the provider-approved limit.";
+        }
+        if (anomalies.isEmpty()) {
+            return "Traffic during the latest evaluation stayed within all declared baselines, so the system maintained normal API access.";
+        }
+        String summaryReasons = anomalies.stream().map(RiskAnomalyDetail::reason).collect(java.util.stream.Collectors.joining(" "));
+        return switch (mitigationAction) {
+            case "AUTO_SUSPEND" -> summaryReasons + " Because the deviation reached Critical severity, the system automatically suspended this key.";
+            case "THROTTLE" -> summaryReasons + " Because the deviation reached High severity, traffic was throttled to " + effectiveRateLimit + " req/min.";
+            case "ALERT_ONLY" -> summaryReasons + " Because the deviation reached Moderate severity, the system logged a warning while allowing requests.";
+            default -> summaryReasons;
+        };
+    }
+
+    private String buildAccessImpactSummary(ApiKeyStatus status, String mitigationAction, int effectiveRateLimit, int originalRateLimit) {
+        if (status == ApiKeyStatus.SUSPENDED) {
+            return "Access Blocked — Key Suspended. All incoming API calls are rejected with HTTP 403 until an authorized owner or administrator reactivates this key.";
+        }
+        if (status == ApiKeyStatus.REVOKED) {
+            return "Access Revoked — API key has been permanently deactivated.";
+        }
+        if (status == ApiKeyStatus.EXPIRED) {
+            return "Access Expired — API key validity window has ended.";
+        }
+        return switch (mitigationAction) {
+            case "THROTTLE" -> "Traffic Restricted — Effective rate limit temporarily reduced from " + originalRateLimit + " req/min to " + effectiveRateLimit + " req/min.";
+            case "ALERT_ONLY" -> "Monitoring Alert Active — Requests remain permitted up to " + effectiveRateLimit + " req/min, and security events are logged.";
+            default -> "Normal Access — Requests are served up to the provider-approved limit of " + originalRateLimit + " req/min.";
+        };
+    }
+
+    private String resolveSecurityEventTitle(String action) {
+        if (action == null) return "Security Event";
+        return switch (action) {
+            case "KEY_AUTO_SUSPENDED" -> "Key Automatically Suspended";
+            case "KEY_THROTTLED" -> "Traffic Throttled by Policy";
+            case "RISK_ALERT_TRIGGERED" -> "Suspicious Activity Alert Recorded";
+            case "API_KEY_REACTIVATED" -> "Key Reactivated";
+            default -> action.replace('_', ' ');
+        };
+    }
+
+    private String resolveSecurityEventSeverity(String action, Integer recordedRiskScore) {
+        if (recordedRiskScore != null) {
+            return resolveRiskSeverity(recordedRiskScore);
+        }
+        if (action == null) return "Normal";
+        return switch (action) {
+            case "KEY_AUTO_SUSPENDED" -> "Critical";
+            case "KEY_THROTTLED" -> "High";
+            case "RISK_ALERT_TRIGGERED" -> "Moderate";
+            default -> "Normal";
+        };
+    }
+
+    private String sanitizeAuditDetailForTimeline(String details) {
+        if (details == null || details.isBlank()) {
+            return "Security policy evaluation recorded.";
+        }
+        return details.replaceAll("\\s*\\(risk score \\d+/100\\)", "").trim();
     }
 }
