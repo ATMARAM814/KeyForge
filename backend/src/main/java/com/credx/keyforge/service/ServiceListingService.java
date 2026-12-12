@@ -147,7 +147,7 @@ public class ServiceListingService {
     @Transactional
     public ServiceListingResponse createService(CreateServiceListingRequest request) {
         AuthenticatedUser current = currentUserProvider.get();
-        if (current.getRole() != Role.PROVIDER && current.getRole() != Role.ADMIN) {
+        if (current.getRole() != Role.PROVIDER) {
             throw new ForbiddenOperationException("Only Provider accounts are authorized to publish services and AI models");
         }
         User user = userRepository.findById(current.getUserId())
@@ -252,7 +252,7 @@ public class ServiceListingService {
         ServiceListing listing = serviceRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Service listing not found: " + id));
 
-        if (!current.getUserId().equals(listing.getProviderUserId()) && current.getRole() != Role.ADMIN) {
+        if (!current.getUserId().equals(listing.getProviderUserId())) {
             throw new ForbiddenOperationException("You are not authorized to edit this service listing");
         }
 
@@ -376,7 +376,7 @@ public class ServiceListingService {
         ServiceListing listing = serviceRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Service listing not found: " + id));
 
-        if (!current.getUserId().equals(listing.getProviderUserId()) && current.getRole() != Role.ADMIN) {
+        if (!current.getUserId().equals(listing.getProviderUserId())) {
             throw new ForbiddenOperationException("You are not authorized to change this service listing's status");
         }
 
@@ -410,7 +410,7 @@ public class ServiceListingService {
         ServiceListing listing = serviceRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Service listing not found: " + id));
 
-        if (!current.getUserId().equals(listing.getProviderUserId()) && current.getRole() != Role.ADMIN) {
+        if (!current.getUserId().equals(listing.getProviderUserId())) {
             throw new ForbiddenOperationException("You are not the provider of this service");
         }
 
@@ -429,11 +429,7 @@ public class ServiceListingService {
 
     @Transactional
     public void clearAllServices() {
-        AuthenticatedUser current = currentUserProvider.get();
-        if (current.getRole() != Role.ADMIN) {
-            throw new ForbiddenOperationException("Only Admin accounts can clear all service listings");
-        }
-        serviceRepository.deleteAll();
+        throw new ForbiddenOperationException("Bulk service deletion is disabled; Platform Admin has read-only oversight");
     }
 
     /**
@@ -829,8 +825,8 @@ public class ServiceListingService {
                 .orElseThrow(() -> new ResourceNotFoundException("API Key not found: " + keyId));
 
         if (apiKey.getServiceListing() == null ||
-                (!apiKey.getServiceListing().getProviderUserId().equals(current.getUserId()) && current.getRole() != Role.ADMIN)) {
-            throw new ForbiddenOperationException("You are not authorized to approve rate limit requests for this service");
+                !apiKey.getServiceListing().getProviderUserId().equals(current.getUserId())) {
+            throw new ForbiddenOperationException("Only the owning Service Provider can approve rate limit requests");
         }
 
         if (apiKey.getRequestedRateLimit() != null && apiKey.getRequestedRateLimit() > 0) {
@@ -858,8 +854,8 @@ public class ServiceListingService {
                 .orElseThrow(() -> new ResourceNotFoundException("API Key not found: " + keyId));
 
         if (apiKey.getServiceListing() == null ||
-                (!apiKey.getServiceListing().getProviderUserId().equals(current.getUserId()) && current.getRole() != Role.ADMIN)) {
-            throw new ForbiddenOperationException("You are not authorized to reject rate limit requests for this service");
+                !apiKey.getServiceListing().getProviderUserId().equals(current.getUserId())) {
+            throw new ForbiddenOperationException("Only the owning Service Provider can reject rate limit requests");
         }
 
         apiKey.setRateLimitApprovalStatus("REJECTED");
@@ -1367,7 +1363,7 @@ public class ServiceListingService {
 
     private String buildAccessImpactSummary(ApiKeyStatus status, String mitigationAction, int effectiveRateLimit, int originalRateLimit) {
         if (status == ApiKeyStatus.SUSPENDED) {
-            return "Access Blocked — Key Suspended. All incoming API calls are rejected with HTTP 403 until an authorized owner or administrator reactivates this key.";
+            return "Access Blocked — Key Suspended. All incoming API calls are rejected with HTTP 403 until the authorized workspace owner reactivates this key.";
         }
         if (status == ApiKeyStatus.REVOKED) {
             return "Access Revoked — API key has been permanently deactivated.";

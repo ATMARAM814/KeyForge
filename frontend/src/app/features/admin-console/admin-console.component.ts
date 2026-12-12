@@ -10,14 +10,11 @@ import { MatTableModule } from '@angular/material/table';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { AdminService } from '../../core/services/admin.service';
-import { MarketplaceService } from '../../core/services/marketplace.service';
-import { ApiKeyService } from '../../core/services/api-key.service';
 import { OrganizationService } from '../../core/services/organization.service';
 import { AdminOverview, AdminUsageLogItem, UserSummary } from '../../core/models/admin.model';
-import { ProviderIssuedKey, ServiceListing, ServiceStatus } from '../../core/models/marketplace.model';
+import { ProviderIssuedKey, ServiceListing } from '../../core/models/marketplace.model';
 import { AuditLogEntry } from '../../core/models/audit-log.model';
 import { LoadingSpinnerComponent } from '../../shared/components/loading-spinner/loading-spinner.component';
 
@@ -35,7 +32,6 @@ type AdminTab = 'overview' | 'users' | 'services' | 'keys' | 'traffic' | 'audit'
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
-    MatSnackBarModule,
     MatTooltipModule,
     LoadingSpinnerComponent,
   ],
@@ -43,10 +39,10 @@ type AdminTab = 'overview' | 'users' | 'services' | 'keys' | 'traffic' | 'audit'
     <div class="kf-admin-page">
       <div class="kf-page-header">
         <div>
-          <div class="kf-eyebrow">PLATFORM GOVERNANCE &amp; FULL ACCESS CONTROL</div>
+          <div class="kf-eyebrow">PLATFORM OWNER · READ-ONLY OBSERVABILITY</div>
           <h1 class="kf-page-title">Admin Control Center</h1>
           <p class="kf-page-subtitle">
-            Unified visibility across all developers, service providers, API listings, issued keys, behavioral security events, and live traffic.
+            Read-only platform visibility across all developers, service providers, API listings, issued keys, behavioral security events, and live traffic.
           </p>
         </div>
         <div class="kf-header-actions">
@@ -168,9 +164,6 @@ type AdminTab = 'overview' | 'users' | 'services' | 'keys' | 'traffic' | 'audit'
                       </div>
                       <div class="kf-row-actions">
                         <button mat-stroked-button (click)="inspectKey(k.apiKeyId)">Inspect</button>
-                        @if (k.status === 'SUSPENDED') {
-                          <button mat-flat-button color="primary" (click)="reactivateKey(k)">Reactivate</button>
-                        }
                       </div>
                     </div>
                   }
@@ -183,7 +176,7 @@ type AdminTab = 'overview' | 'users' | 'services' | 'keys' | 'traffic' | 'audit'
               <div class="kf-panel-head">
                 <div>
                   <h2>Pending Rate Limit Requests</h2>
-                  <p>Developer throughput elevation requests awaiting provider or admin decision.</p>
+                  <p>Developer throughput elevation requests awaiting owning service provider decision.</p>
                 </div>
               </div>
               @if (pendingRateLimits().length === 0) {
@@ -201,10 +194,7 @@ type AdminTab = 'overview' | 'users' | 'services' | 'keys' | 'traffic' | 'audit'
                           {{ req.issuerName }} · {{ req.serviceName }} — {{ req.requestedRateLimitReason || 'No reason provided' }}
                         </div>
                       </div>
-                      <div class="kf-row-actions">
-                        <button mat-stroked-button color="primary" (click)="approveRateLimit(req)">Approve</button>
-                        <button mat-stroked-button color="warn" (click)="rejectRateLimit(req)">Reject</button>
-                      </div>
+                      <span class="kf-badge">Awaiting Provider</span>
                     </div>
                   }
                 </div>
@@ -370,23 +360,6 @@ type AdminTab = 'overview' | 'users' | 'services' | 'keys' | 'traffic' | 'audit'
                 </td>
               </ng-container>
 
-              <ng-container matColumnDef="actions">
-                <th mat-header-cell *matHeaderCellDef style="text-align: right;">Governance Actions</th>
-                <td mat-cell *matCellDef="let s" style="text-align: right;">
-                  <div class="kf-row-actions" style="justify-content: flex-end;">
-                    @if (s.status !== 'PUBLISHED') {
-                      <button mat-stroked-button (click)="changeServiceStatus(s, 'PUBLISHED')">Publish</button>
-                    }
-                    @if (s.status === 'PUBLISHED') {
-                      <button mat-stroked-button color="warn" (click)="changeServiceStatus(s, 'DEPRECATED')">Deprecate</button>
-                    }
-                    @if (s.status !== 'DRAFT') {
-                      <button mat-stroked-button (click)="changeServiceStatus(s, 'DRAFT')">Move to Draft</button>
-                    }
-                  </div>
-                </td>
-              </ng-container>
-
               <tr mat-header-row *matHeaderRowDef="serviceCols"></tr>
               <tr mat-row *matRowDef="let row; columns: serviceCols"></tr>
             </table>
@@ -464,17 +437,13 @@ type AdminTab = 'overview' | 'users' | 'services' | 'keys' | 'traffic' | 'audit'
               </ng-container>
 
               <ng-container matColumnDef="actions">
-                <th mat-header-cell *matHeaderCellDef style="text-align: right;">Admin Actions</th>
+                <th mat-header-cell *matHeaderCellDef style="text-align: right;">Inspect</th>
                 <td mat-cell *matCellDef="let k" style="text-align: right;">
                   <div class="kf-row-actions" style="justify-content: flex-end;">
                     @if (k.serviceId) {
                       <button mat-stroked-button (click)="inspectKey(k.apiKeyId)">Inspect</button>
-                    }
-                    @if (k.status === 'SUSPENDED') {
-                      <button mat-flat-button color="primary" (click)="reactivateKey(k)">Reactivate</button>
-                    }
-                    @if (k.status === 'ACTIVE' || k.status === 'SUSPENDED') {
-                      <button mat-stroked-button color="warn" (click)="revokeKey(k)">Revoke</button>
+                    } @else {
+                      <span class="kf-secondary-text">Project Key</span>
                     }
                   </div>
                 </td>
@@ -821,11 +790,8 @@ type AdminTab = 'overview' | 'users' | 'services' | 'keys' | 'traffic' | 'audit'
 })
 export class AdminConsoleComponent implements OnInit {
   private readonly adminService = inject(AdminService);
-  private readonly marketplaceService = inject(MarketplaceService);
-  private readonly apiKeyService = inject(ApiKeyService);
   private readonly orgService = inject(OrganizationService);
   private readonly router = inject(Router);
-  private readonly snackBar = inject(MatSnackBar);
   private readonly destroyRef = inject(DestroyRef);
 
   activeTab = signal<AdminTab>('overview');
@@ -852,7 +818,7 @@ export class AdminConsoleComponent implements OnInit {
   auditSearch = signal('');
 
   userCols = ['user', 'role', 'profile', 'memberships', 'createdAt'];
-  serviceCols = ['service', 'provider', 'limits', 'status', 'actions'];
+  serviceCols = ['service', 'provider', 'limits', 'status'];
   keyCols = ['developer', 'key', 'risk', 'status', 'actions'];
   trafficCols = ['time', 'developer', 'service', 'status', 'latency'];
   auditCols = ['createdAt', 'actorEmail', 'action', 'details'];
@@ -972,65 +938,5 @@ export class AdminConsoleComponent implements OnInit {
 
   inspectKey(apiKeyId: string): void {
     this.router.navigate(['/provider/issued-keys', apiKeyId]);
-  }
-
-  reactivateKey(key: ProviderIssuedKey): void {
-    this.apiKeyService.reactivate(key.apiKeyId).subscribe({
-      next: () => {
-        this.snackBar.open(`Reactivated key "${key.keyName}"`, 'Dismiss', { duration: 3000 });
-        this.loadAll(false);
-      },
-      error: (err) => {
-        this.snackBar.open(err?.error?.message || 'Failed to reactivate key', 'Dismiss', { duration: 3500 });
-      },
-    });
-  }
-
-  revokeKey(key: ProviderIssuedKey): void {
-    this.adminService.revokeKey(key.apiKeyId).subscribe({
-      next: () => {
-        this.snackBar.open(`Revoked key "${key.keyName}"`, 'Dismiss', { duration: 3000 });
-        this.loadAll(false);
-      },
-      error: (err) => {
-        this.snackBar.open(err?.error?.message || 'Failed to revoke key', 'Dismiss', { duration: 3500 });
-      },
-    });
-  }
-
-  changeServiceStatus(service: ServiceListing, status: ServiceStatus): void {
-    this.marketplaceService.updateServiceStatus(service.id, status).subscribe({
-      next: () => {
-        this.snackBar.open(`Updated "${service.name}" to ${status}`, 'Dismiss', { duration: 3000 });
-        this.loadAll(false);
-      },
-      error: (err) => {
-        this.snackBar.open(err?.error?.message || 'Failed to update service status', 'Dismiss', { duration: 3500 });
-      },
-    });
-  }
-
-  approveRateLimit(key: ProviderIssuedKey): void {
-    this.marketplaceService.approveRateLimitRequest(key.apiKeyId).subscribe({
-      next: () => {
-        this.snackBar.open(`Approved ${key.requestedRateLimit} rpm for "${key.keyName}"`, 'Dismiss', { duration: 3000 });
-        this.loadAll(false);
-      },
-      error: (err) => {
-        this.snackBar.open(err?.error?.message || 'Failed to approve rate limit request', 'Dismiss', { duration: 3500 });
-      },
-    });
-  }
-
-  rejectRateLimit(key: ProviderIssuedKey): void {
-    this.marketplaceService.rejectRateLimitRequest(key.apiKeyId).subscribe({
-      next: () => {
-        this.snackBar.open(`Rejected rate limit request for "${key.keyName}"`, 'Dismiss', { duration: 3000 });
-        this.loadAll(false);
-      },
-      error: (err) => {
-        this.snackBar.open(err?.error?.message || 'Failed to reject rate limit request', 'Dismiss', { duration: 3500 });
-      },
-    });
   }
 }

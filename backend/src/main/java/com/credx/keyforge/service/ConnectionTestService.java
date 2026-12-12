@@ -42,7 +42,7 @@ public class ConnectionTestService {
     @Transactional(readOnly = true)
     public TestConnectionResponse testConnection(TestConnectionRequest request) {
         AuthenticatedUser current = currentUserProvider.get();
-        if (current.getRole() != Role.PROVIDER && current.getRole() != Role.ADMIN) {
+        if (current.getRole() != Role.PROVIDER) {
             throw new ForbiddenOperationException("Only Provider accounts can test upstream connections");
         }
 
@@ -60,7 +60,7 @@ public class ConnectionTestService {
                 && request.serviceId() != null && !request.serviceId().isBlank()) {
             ServiceListing existing = serviceRepository.findById(request.serviceId())
                     .orElseThrow(() -> new ResourceNotFoundException("Service listing not found: " + request.serviceId()));
-            if (!current.getUserId().equals(existing.getProviderUserId()) && current.getRole() != Role.ADMIN) {
+            if (!current.getUserId().equals(existing.getProviderUserId())) {
                 throw new ForbiddenOperationException("Not authorized to access this service's credentials");
             }
             if (existing.getUpstreamSecretEncrypted() != null) {

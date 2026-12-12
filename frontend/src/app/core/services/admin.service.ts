@@ -35,10 +35,6 @@ export class AdminService {
     return this.http.get<ProviderIssuedKey[]>(`${this.baseUrl}/keys`);
   }
 
-  revokeKey(apiKeyId: string): Observable<ProviderIssuedKey> {
-    return this.http.post<ProviderIssuedKey>(`${this.baseUrl}/keys/${apiKeyId}/revoke`, {});
-  }
-
   getUsageLogs(limit = 150): Observable<AdminUsageLogItem[]> {
     const params = new HttpParams().set('limit', limit);
     return this.http.get<AdminUsageLogItem[]>(`${this.baseUrl}/usage-logs`, { params });

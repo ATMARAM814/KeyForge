@@ -10,6 +10,7 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MarketplaceService } from '../../../core/services/marketplace.service';
+import { UserModeService } from '../../../core/services/user-mode.service';
 import { ServiceListing } from '../../../core/models/marketplace.model';
 import { ApiKey } from '../../../core/models/api-key.model';
 import { PublishServiceDialogComponent } from './publish-service-dialog.component';
@@ -34,13 +35,17 @@ import { formatServicePricingLabel } from '../../../shared/utils/format.utils';
     <div class="kf-provider-page">
       <div class="kf-provider-header">
         <div>
-          <h1>Provider Governance & Policy Console</h1>
-          <p>Configure provider security policies, audit traffic limits, and review developer elevation requests.</p>
+          <h1>{{ isAdmin ? 'All Platform Services (Read-Only)' : 'Provider Governance & Policy Console' }}</h1>
+          <p>{{ isAdmin
+            ? 'Platform owner visibility across all provider listings, policy templates, and developer rate-limit elevation requests.'
+            : 'Configure provider security policies, audit traffic limits, and review developer elevation requests.' }}</p>
         </div>
-        <button mat-flat-button color="primary" class="kf-btn-publish" (click)="openPublishDialog()">
-          <mat-icon>add</mat-icon>
-          <span>Publish Service / Model</span>
-        </button>
+        @if (!isAdmin) {
+          <button mat-flat-button color="primary" class="kf-btn-publish" (click)="openPublishDialog()">
+            <mat-icon>add</mat-icon>
+            <span>Publish Service / Model</span>
+          </button>
+        }
       </div>
 
       <!-- Quick Metrics -->
@@ -98,10 +103,12 @@ import { formatServicePricingLabel } from '../../../shared/utils/format.utils';
             <div class="kf-table-empty">
               <mat-icon>cloud_off</mat-icon>
               <h3>No services published yet</h3>
-              <p>Click "Publish Service / Model" above to list your first API or AI model with governance templates.</p>
-              <button mat-flat-button color="primary" (click)="openPublishDialog()">
-                <mat-icon>add</mat-icon> Publish Your First Service
-              </button>
+              <p>{{ isAdmin ? 'No provider services have been listed on the platform yet.' : 'Click "Publish Service / Model" above to list your first API or AI model with governance templates.' }}</p>
+              @if (!isAdmin) {
+                <button mat-flat-button color="primary" (click)="openPublishDialog()">
+                  <mat-icon>add</mat-icon> Publish Your First Service
+                </button>
+              }
             </div>
           } @else {
             <table mat-table [dataSource]="services()" class="kf-table">
@@ -285,26 +292,30 @@ import { formatServicePricingLabel } from '../../../shared/utils/format.utils';
                 <th mat-header-cell *matHeaderCellDef>Provider Action</th>
                 <td mat-cell *matCellDef="let r">
                   @if (r.rateLimitApprovalStatus === 'PENDING_APPROVAL') {
-                    <div class="kf-action-btns">
-                      <button
-                        mat-flat-button
-                        class="kf-btn-approve"
-                        (click)="approveRequest(r)"
-                        [disabled]="processingKeyId() === r.id"
-                      >
-                        <mat-icon>check</mat-icon>
-                        <span>Approve</span>
-                      </button>
-                      <button
-                        mat-stroked-button
-                        class="kf-btn-reject"
-                        (click)="rejectRequest(r)"
-                        [disabled]="processingKeyId() === r.id"
-                      >
-                        <mat-icon>close</mat-icon>
-                        <span>Reject</span>
-                      </button>
-                    </div>
+                    @if (isAdmin) {
+                      <span class="kf-resolved-text">Awaiting Owning Provider</span>
+                    } @else {
+                      <div class="kf-action-btns">
+                        <button
+                          mat-flat-button
+                          class="kf-btn-approve"
+                          (click)="approveRequest(r)"
+                          [disabled]="processingKeyId() === r.id"
+                        >
+                          <mat-icon>check</mat-icon>
+                          <span>Approve</span>
+                        </button>
+                        <button
+                          mat-stroked-button
+                          class="kf-btn-reject"
+                          (click)="rejectRequest(r)"
+                          [disabled]="processingKeyId() === r.id"
+                        >
+                          <mat-icon>close</mat-icon>
+                          <span>Reject</span>
+                        </button>
+                      </div>
+                    }
                   } @else {
                     <span class="kf-resolved-text">Resolved</span>
                   }
@@ -734,14 +745,19 @@ import { formatServicePricingLabel } from '../../../shared/utils/format.utils';
 })
 export class ProviderServicesComponent implements OnInit {
   private readonly marketplaceService = inject(MarketplaceService);
+  private readonly userModeService = inject(UserModeService);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
+
+  readonly isAdmin = this.userModeService.isAdmin();
 
   activeTab = signal<'services' | 'requests'>('services');
 
   loading = signal(true);
   services = signal<ServiceListing[]>([]);
-  columns = ['name', 'endpoint', 'rateLimit', 'policy', 'actions'];
+  columns = this.isAdmin
+    ? ['name', 'endpoint', 'rateLimit', 'policy']
+    : ['name', 'endpoint', 'rateLimit', 'policy', 'actions'];
 
   loadingRequests = signal(false);
   rateLimitRequests = signal<ApiKey[]>([]);

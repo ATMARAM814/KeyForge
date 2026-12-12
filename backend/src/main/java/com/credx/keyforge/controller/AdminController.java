@@ -8,10 +8,7 @@ import com.credx.keyforge.dto.marketplace.ProviderIssuedKeyResponse;
 import com.credx.keyforge.dto.marketplace.ServiceListingResponse;
 import com.credx.keyforge.dto.usage.PlatformUsageSummaryResponse;
 import com.credx.keyforge.entity.*;
-import com.credx.keyforge.exception.ResourceNotFoundException;
 import com.credx.keyforge.repository.*;
-import com.credx.keyforge.security.AuthenticatedUser;
-import com.credx.keyforge.security.CurrentUserProvider;
 import com.credx.keyforge.service.UsageAnalyticsService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -38,8 +35,6 @@ public class AdminController {
     private final ServiceListingRepository serviceListingRepository;
     private final ApiKeyRepository apiKeyRepository;
     private final ApiKeyUsageLogRepository usageLogRepository;
-    private final AuditLogRepository auditLogRepository;
-    private final CurrentUserProvider currentUserProvider;
 
     @GetMapping("/platform-usage-summary")
     public ResponseEntity<PlatformUsageSummaryResponse> platformUsageSummary() {
@@ -151,33 +146,6 @@ public class AdminController {
                         .map(ProviderIssuedKeyResponse::from)
                         .toList()
         );
-    }
-
-    @PostMapping("/keys/{apiKeyId}/revoke")
-    @Transactional
-    public ResponseEntity<ProviderIssuedKeyResponse> revokeKeyAsAdmin(@PathVariable String apiKeyId) {
-        ApiKey apiKey = apiKeyRepository.findWithOrgDetailsById(apiKeyId)
-                .orElseThrow(() -> new ResourceNotFoundException("API Key not found: " + apiKeyId));
-
-        apiKey.setStatus(ApiKeyStatus.REVOKED);
-        apiKey.setRevokedAt(Instant.now());
-        apiKey = apiKeyRepository.save(apiKey);
-
-        AuthenticatedUser actor = currentUserProvider.get();
-        String orgId = (apiKey.getProject() != null && apiKey.getProject().getOrganization() != null)
-                ? apiKey.getProject().getOrganization().getId()
-                : "platform";
-        auditLogRepository.save(AuditLog.builder()
-                .organizationId(orgId)
-                .actorUserId(actor.getUserId())
-                .actorEmail(actor.getEmail())
-                .action("API_KEY_REVOKED")
-                .targetType("API_KEY")
-                .targetId(apiKey.getId())
-                .details("Platform Admin revoked API key: " + apiKey.getName() + " (" + apiKey.getKeyPrefix() + ")")
-                .build());
-
-        return ResponseEntity.ok(ProviderIssuedKeyResponse.from(apiKey));
     }
 
     @GetMapping("/usage-logs")

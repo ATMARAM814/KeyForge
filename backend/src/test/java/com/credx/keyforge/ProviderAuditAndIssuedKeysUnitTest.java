@@ -267,4 +267,63 @@ class ProviderAuditAndIssuedKeysUnitTest {
         assertEquals(2L, summary.failedCalls());
         assertEquals(69L, summary.avgLatencyMs());
     }
+
+    @Test
+    void platformAdminIsReadOnlyAndCannotApproveRateLimitsChangeServiceStatusOrReactivateKeys() {
+        ServiceListingRepository serviceRepo = mock(ServiceListingRepository.class);
+        CurrentUserProvider currentUserProvider = mock(CurrentUserProvider.class);
+        UserRepository userRepo = mock(UserRepository.class);
+        OrganizationRepository orgRepo = mock(OrganizationRepository.class);
+        OrganizationMembershipRepository membershipRepo = mock(OrganizationMembershipRepository.class);
+        ProjectRepository projectRepo = mock(ProjectRepository.class);
+        ApiKeyRepository apiKeyRepo = mock(ApiKeyRepository.class);
+        ApiKeyGenerator keyGenerator = mock(ApiKeyGenerator.class);
+        ApiKeyValidationService validationService = mock(ApiKeyValidationService.class);
+        GatewayEnforcementService gatewayEnforcementService = mock(GatewayEnforcementService.class);
+        UsageLoggingService usageLoggingService = mock(UsageLoggingService.class);
+        ApiKeyUsageLogRepository usageLogRepo = mock(ApiKeyUsageLogRepository.class);
+        AuditLogRepository auditRepo = mock(AuditLogRepository.class);
+        CredentialEncryptionService encryptionService = mock(CredentialEncryptionService.class);
+
+        ServiceListingService serviceListingService = new ServiceListingService(
+                serviceRepo, currentUserProvider, userRepo, orgRepo, membershipRepo,
+                projectRepo, apiKeyRepo, keyGenerator, validationService,
+                gatewayEnforcementService, usageLoggingService, usageLogRepo, auditRepo,
+                encryptionService, new ObjectMapper()
+        );
+
+        AuthenticatedUser admin = new AuthenticatedUser("admin-1", "admin@keyforge.io", Role.ADMIN);
+        when(currentUserProvider.get()).thenReturn(admin);
+
+        ServiceListing svc = ServiceListing.builder()
+                .id("svc-1")
+                .providerUserId("prov-1")
+                .providerName("Provider Labs")
+                .name("Test Model")
+                .status(ServiceStatus.PUBLISHED)
+                .build();
+        Organization devOrg = Organization.builder().id("org-dev-1").name("Dev Workspace").build();
+        Project proj = Project.builder().id("proj-1").name("Default").organization(devOrg).environment(Environment.PRODUCTION).build();
+        ApiKey key = ApiKey.builder()
+                .id("key-1")
+                .name("Suspended Key")
+                .status(ApiKeyStatus.SUSPENDED)
+                .serviceListing(svc)
+                .project(proj)
+                .build();
+
+        when(serviceRepo.findById("svc-1")).thenReturn(Optional.of(svc));
+        when(apiKeyRepo.findById("key-1")).thenReturn(Optional.of(key));
+
+        assertThrows(ForbiddenOperationException.class, () -> serviceListingService.approveRateLimitRequest("key-1"));
+        assertThrows(ForbiddenOperationException.class, () -> serviceListingService.rejectRateLimitRequest("key-1"));
+        assertThrows(ForbiddenOperationException.class, () -> serviceListingService.updateServiceStatus("svc-1", ServiceStatus.DEPRECATED));
+        assertThrows(ForbiddenOperationException.class, () -> serviceListingService.deleteService("svc-1"));
+
+        OrganizationAccessService accessService = mock(OrganizationAccessService.class);
+        ApiKeyService apiKeyService = new ApiKeyService(
+                apiKeyRepo, projectRepo, keyGenerator, accessService, auditRepo, currentUserProvider
+        );
+        assertThrows(ForbiddenOperationException.class, () -> apiKeyService.reactivateApiKey("admin-1", "key-1"));
+    }
 }

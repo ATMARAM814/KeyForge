@@ -184,9 +184,10 @@ public class ApiKeyService {
 
         String orgId = apiKey.getProject().getOrganization().getId();
         AuthenticatedUser actor = currentUserProvider.get();
-        if (actor.getRole() != com.credx.keyforge.entity.Role.ADMIN) {
-            accessService.requireRole(userId, orgId, MembershipRole.OWNER, MembershipRole.ADMIN);
+        if (actor.getRole() == com.credx.keyforge.entity.Role.ADMIN) {
+            throw new ForbiddenOperationException("Platform Admin has read-only oversight and cannot reactivate or modify API keys");
         }
+        accessService.requireRole(userId, orgId, MembershipRole.OWNER, MembershipRole.ADMIN);
 
         if (apiKey.getStatus() == ApiKeyStatus.REVOKED) {
             throw new ForbiddenOperationException("Revoked API keys cannot be reactivated");
@@ -204,9 +205,7 @@ public class ApiKeyService {
 
         writeAuditLog(orgId, "API_KEY_REACTIVATED", apiKey.getId(), "Reactivated suspended API key: " + apiKey.getName(), 0);
 
-        return actor.getRole() == com.credx.keyforge.entity.Role.ADMIN
-                ? ApiKeyResponse.from(apiKey)
-                : ApiKeyResponse.forDeveloper(apiKey);
+        return ApiKeyResponse.forDeveloper(apiKey);
     }
 
     private void writeAuditLog(String organizationId, String action, String targetId, String details) {
